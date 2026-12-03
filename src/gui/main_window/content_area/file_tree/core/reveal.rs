@@ -26,6 +26,7 @@ impl FileTree {
         self.state.pending_reveal = Some(path.clone());
         self.state.project_selection.clear();
         self.state.project_selection.insert(path.clone());
+        self.state.active_selection = Some(path.clone());
         let (_, snapshots) = DATA_CONTEXT.project.file_tree.snapshots();
         for directory in path.parent().unwrap_or(Path::new("")).ancestors() {
             self.state.expanded_directories.insert(directory.to_owned());
@@ -53,6 +54,7 @@ impl FileTree {
         };
         self.state.project_selection.clear();
         self.state.project_selection.insert(path.clone());
+        self.state.active_selection = Some(path.clone());
         self.state
             .project_tree_scroll
             .scroll_to_item(index, ScrollStrategy::Top);

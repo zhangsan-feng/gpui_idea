@@ -16,12 +16,6 @@ pub(crate) async fn start_language_server() -> Result<()> {
     run_application(super::language_server::start()).await
 }
 
-pub(crate) fn warm_language_server_document(
-    snapshot: std::sync::Arc<crate::domain::document::DocumentDataContextSnapshot>,
-) {
-    super::language_server::warm_document(snapshot);
-}
-
 pub async fn shutdown() {
     if let Err(error) = crate::application::APPLICATION
         .settings

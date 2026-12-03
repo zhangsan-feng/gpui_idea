@@ -63,6 +63,7 @@ impl LanguageServers {
             family,
             status.clone(),
             self.inventory.clone(),
+            self.diagnostics_tx.clone(),
             self.stopping.clone(),
         )
         .await

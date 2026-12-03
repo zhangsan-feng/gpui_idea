@@ -111,7 +111,14 @@ impl FileTree {
         );
         v_flex()
             .id("project-panel")
+            .key_context("FileTree")
             .track_focus(&self.state.project_tree_focus)
+            .on_action(cx.listener(|this, _: &super::CopyFileTreeEntries, window, cx| {
+                this.copy_selected_entries(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &super::PasteFileTreeEntries, window, cx| {
+                this.paste_into_selection(window, cx);
+            }))
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if this.state.project_tree_focus.is_focused(window)
                     && this.state.inline_file_edit.is_none()
@@ -160,6 +167,14 @@ impl FileTree {
                             ),
                     )
                     .child(self.project_wheel_handler(cx))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, window, cx| {
+                            if this.state.inline_file_edit.is_none() {
+                                this.state.project_tree_focus.focus(window, cx);
+                            }
+                        }),
+                    )
                     .capture_any_mouse_down(cx.listener(|this, event: &MouseDownEvent, _, _cx| {
                         if event.button == MouseButton::Right {
                             this.state.project_context_target = None;
@@ -298,6 +313,7 @@ impl FileTree {
             })
             .on_click(cx.listener(|this, _, window, cx| {
                 this.state.project_selection.clear();
+                this.state.active_selection = None;
                 this.state.project_tree_focus.focus(window, cx);
                 this.toggle_directory(PathBuf::new(), cx);
             }))
@@ -305,6 +321,7 @@ impl FileTree {
                 MouseButton::Right,
                 cx.listener(|this, _, window, cx| {
                     this.state.project_selection.clear();
+                    this.state.active_selection = None;
                     this.state.project_tree_focus.focus(window, cx);
                     crate::event_bus::EVENT_BUS
                         .refresh_gui

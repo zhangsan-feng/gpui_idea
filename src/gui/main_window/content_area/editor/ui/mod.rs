@@ -362,6 +362,8 @@ impl Editor {
                         .is_some();
                 if supports_lsp {
                     crate::component::code_editor::definition_pointer(&state, &hitbox, window, cx);
+                    crate::component::code_editor::diagnostics_pointer(&state, &hitbox, window, cx);
+                    crate::component::code_editor::hover_pointer(&state, &hitbox, window, cx);
                 }
                 link_cursor.install(&state, &hitbox, is_markdown, window, cx);
                 let clicked_editor = state.clone();

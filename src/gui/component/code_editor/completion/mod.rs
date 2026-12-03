@@ -8,8 +8,6 @@ use gpui_kit::{Entity, EntityId, Global, ScrollHandle, Subscription, Task, WeakE
 use lsp_types::CompletionItem;
 use std::collections::HashMap;
 
-gpui_kit::actions!(code_completion, [ShowCodeCompletions]);
-
 #[derive(Default)]
 struct CompletionRegistry(HashMap<EntityId, Entity<CompletionDropdown>>);
 impl Global for CompletionRegistry {}
@@ -30,7 +28,7 @@ pub(crate) struct CompletionDropdown {
     _subscriptions: Vec<Subscription>,
 }
 
-pub(crate) use external::{attach, dismiss, install_keys, wrap};
+pub(crate) use external::{attach, dismiss, is_open, wrap};
 
 impl gpui_kit::Render for CompletionDropdown {
     fn render(

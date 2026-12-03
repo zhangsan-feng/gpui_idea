@@ -52,88 +52,6 @@ pub(super) fn gutter_decorations_width(
     (gpui_kit::px(70. - 18. - 6. - 4.) - number_width).max(gpui_kit::px(12.))
 }
 
-pub(super) fn outdent(
-    state: &mut gpui_kit::component::input::EditorState,
-    window: &mut gpui_kit::Window,
-    cx: &mut gpui_kit::Context<gpui_kit::component::input::EditorState>,
-) -> bool {
-    use gpui_kit::EntityInputHandler as _;
-
-    if !state.is_editable() {
-        return false;
-    }
-    let text = state.text();
-    let Some(edit) = crate::application::editor::outdent_edit(text, state.selected_range()) else {
-        return false;
-    };
-    let range = text.byte_to_utf16_idx(edit.range.start)..text.byte_to_utf16_idx(edit.range.end);
-    let reversed = state.is_selection_reversed();
-    state.replace_text_in_range(Some(range), &edit.replacement, window, cx);
-    state.set_selected_range_with_direction(edit.selection, reversed, cx);
-    true
-}
-
-pub(super) fn select_line_for_cut(
-    editor: &mut gpui_kit::component::input::EditorState,
-    cx: &mut gpui_kit::Context<gpui_kit::component::input::EditorState>,
-) {
-    use gpui_kit::component::input::RopeExt as _;
-
-    // Let the component handle existing selections and enforce edit restrictions.
-    if !editor.is_editable() || editor.presentation().is_masked() || editor.is_copyable() {
-        return;
-    }
-    let text = editor.text();
-    let row = text.offset_to_point(editor.cursor()).row;
-    let mut start = text.line_start_offset(row);
-    let end = text.line_start_offset(row + 1);
-    // Removing the final empty line also removes its preceding line ending.
-    if start == end && start > 0 {
-        start -= 1;
-        if text.slice(..start).chars().reversed().next() == Some('\r') {
-            start -= 1;
-        }
-    }
-    if start < end {
-        editor.set_selected_range(start..end, cx);
-    }
-}
-
-pub(super) fn duplicate_line(
-    editor: &mut gpui_kit::component::input::EditorState,
-    window: &mut gpui_kit::Window,
-    cx: &mut gpui_kit::Context<gpui_kit::component::input::EditorState>,
-) {
-    use gpui_kit::component::input::RopeExt as _;
-
-    if !editor.is_editable() || editor.presentation().is_masked() {
-        return;
-    }
-    let text = editor.text();
-    let cursor = editor.cursor();
-    let row = text.offset_to_point(cursor).row;
-    let start = text.line_start_offset(row);
-    let end = text.line_start_offset(row + 1);
-    let line = text.slice(start..end).to_string();
-    let (insertion, duplicate_start) = if line.ends_with('\n') {
-        (line, end)
-    } else {
-        // The last line has no terminator; retain the document's line ending.
-        let first_line = text.slice(..text.line_start_offset(1)).to_string();
-        let newline = if first_line.ends_with("\r\n") {
-            "\r\n"
-        } else {
-            "\n"
-        };
-        (format!("{newline}{line}"), end + newline.len())
-    };
-    editor.set_selected_range(end..end, cx);
-    editor.insert(insertion, window, cx);
-    let caret = duplicate_start + cursor.saturating_sub(start);
-    editor.set_selected_range(caret..caret, cx);
-    tracing::debug!(row, "editor line duplicated");
-}
-
 pub(crate) fn language_for_path(path: &Path) -> &'static str {
     language_definition(path).map_or("plaintext", |language| language.name)
 }
@@ -183,9 +101,10 @@ pub(crate) fn install(cx: &mut App) -> Result<()> {
 
     // The bundled C++ query contains only additions to C, so retain the C rules.
     let mut cpp = registry.language("cpp").context("C++ 语法解析器未启用")?;
+    let cpp_additions = cpp.highlights.replace("(auto) @type", "(auto) @keyword");
     cpp.highlights = format!(
-        "{}\n{}\n(this) @keyword\n[(true) (false) (null)] @keyword\n",
-        c.highlights, cpp.highlights
+        "{}\n{}\n(this) @keyword\n[(true) (false) (null)] @keyword\n((namespace_identifier) @variable.special\n  (#match? @variable.special \"^[a-z_]\"))\n",
+        c.highlights, cpp_additions
     )
     .into();
     registry.register("cpp", &cpp);
@@ -200,7 +119,7 @@ pub(crate) fn install(cx: &mut App) -> Result<()> {
     let mut rust = registry.language("rust").context("Rust 语法解析器未启用")?;
     // Adapt the bundled Rust query to the theme's distinct semantic categories.
     // The default query groups numeric and boolean literals under `constant`.
-    rust.highlights = rust
+    let rust_base = rust
         .highlights
         .replace(
             "(boolean_literal) @constant.builtin",
@@ -219,14 +138,20 @@ pub(crate) fn install(cx: &mut App) -> Result<()> {
             "(escape_sequence) @string.escape",
         )
         .replace("(self) @variable.builtin", "(self) @keyword")
-        .replace("@function.macro", "@preproc")
-        .into();
+        .replace("@type.builtin", "@keyword")
+        .replace("@function.macro", "@preproc");
+    rust.highlights = format!(
+        "{rust_base}\n\
+        (scoped_type_identifier path: (identifier) @variable.special (#match? @variable.special \"^[a-z_]\"))\n\
+        (scoped_identifier path: (identifier) @variable.special (#match? @variable.special \"^[a-z_]\"))\n"
+    )
+    .into();
     registry.register("rust", &rust);
 
     let mut python = registry
         .language("python")
         .context("Python 语法解析器未启用")?;
-    python.highlights = python
+    let python_base = python
         .highlights
         .replace("@constant.builtin", "@keyword")
         .replace("@escape", "@string.escape")
@@ -234,9 +159,23 @@ pub(crate) fn install(cx: &mut App) -> Result<()> {
         .replace(
             "(decorator\n  (identifier) @function)",
             "(decorator\n  (identifier) @attribute)",
-        )
-        .into();
+        );
+    python.highlights = format!(
+        "{python_base}\n\
+        (type (identifier) @keyword (#match? @keyword \"^(int|float|str|bool|bytes|list|dict|set|tuple|object|None)$\"))\n"
+    )
+    .into();
     registry.register("python", &python);
+
+    let mut php = registry.language("php").context("PHP 语法解析器未启用")?;
+    php.highlights = php
+        .highlights
+        .replace("@module.builtin", "@keyword")
+        .replace("@module", "@variable.special")
+        .replace("@type.builtin", "@keyword")
+        .replace("@variable.member", "@property")
+        .into();
+    registry.register("php", &php);
 
     let mut javascript = registry
         .language("javascript")
@@ -271,12 +210,17 @@ pub(crate) fn install(cx: &mut App) -> Result<()> {
     registry.register("java", &java);
 
     let mut go = registry.language("go").context("Go 语法解析器未启用")?;
-    go.highlights = go
+    let go_base = go
         .highlights
         .replace("@variable.member", "@property")
         .replace("@constant.builtin", "@keyword")
-        .replace("@namespace", "@type")
-        .into();
+        .replace("@namespace", "@variable.special");
+    go.highlights = format!(
+        "{go_base}\n\
+        ((type_identifier) @keyword\n  (#match? @keyword \"^(any|bool|byte|comparable|complex64|complex128|error|float32|float64|int|int8|int16|int32|int64|rune|string|uint|uint8|uint16|uint32|uint64|uintptr)$\"))\n\
+        (qualified_type package: (package_identifier) @variable.special name: (type_identifier) @type)\n"
+    )
+    .into();
     registry.register("go", &go);
 
     let mut markdown = registry

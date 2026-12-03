@@ -2,7 +2,8 @@ use super::*;
 use crate::gui::component::path::display_path as display_project_path;
 use crate::gui::main_window::{ToolbarAction, window_bar::WindowBar};
 use gpui_kit::component::{
-    button::{Button, ButtonVariants as _},
+    Sizable as _,
+    button::{Button, ButtonCustomVariant, ButtonVariants as _},
     popover::{Popover, PopoverState},
     scroll::ScrollableElement as _,
 };
@@ -58,9 +59,15 @@ impl WindowBar {
             )
             .child(div().min_w_0().truncate().child(name))
             .child(icon(IconName::ChevronDown, 12., 0x9399a5));
+        let refresh_view = view.clone();
         Popover::new("project-switcher")
             .p_0()
             .trigger(trigger)
+            .on_open_change(move |open, _, cx| {
+                if *open {
+                    let _ = refresh_view.update(cx, |this, cx| this.refresh_recent_projects(cx));
+                }
+            })
             .content(move |_, window, cx| project_menu_content(&view, window, cx))
     }
 }
@@ -183,10 +190,63 @@ fn project_list(
                 ),
         );
     }
+    let missing_projects = DATA_CONTEXT.history.missing_projects();
     for (index, path) in projects.into_iter().take(PROJECT_LIMIT).enumerate() {
+        let identity = crate::domain::history::project_identity(&path);
         let current = DATA_CONTEXT.has_project()
-            && crate::domain::history::project_identity(&path)
-                == crate::domain::history::project_identity(DATA_CONTEXT.project_root());
+            && identity == crate::domain::history::project_identity(DATA_CONTEXT.project_root());
+        let missing = missing_projects.contains(&identity);
+        if missing {
+            let remove_view = view.clone();
+            let remove_path = path.clone();
+            list = list.child(
+                h_flex()
+                    .id(("recent-project-missing", index))
+                    .w_full()
+                    .h(px(PROJECT_ROW_HEIGHT))
+                    .flex_shrink_0()
+                    .items_center()
+                    .gap_2()
+                    .px_2()
+                    .rounded_md()
+                    .hover(|style| style.bg(crate::component::appearance::background(0xf8fafc)))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(project_row(&path, current, true)),
+                    )
+                    .child(
+                        Button::new(("forget-recent-project", index))
+                            .small()
+                            .flex_shrink_0()
+                            .h(px(28.))
+                            .rounded_md()
+                            .border_1()
+                            .border_color(crate::component::appearance::border(0xfecaca))
+                            .custom(
+                                ButtonCustomVariant::new(cx)
+                                    .foreground(crate::component::appearance::foreground(0xdc2626))
+                                    .hover(crate::component::appearance::background(0xfef2f2))
+                                    .active(crate::component::appearance::background(0xfee2e2)),
+                            )
+                            .icon(IconName::Trash)
+                            .label("删除")
+                            .tooltip("路径不存在，点击移除此最近项目记录")
+                            .on_click(cx.listener(move |_, _, window, cx| {
+                                cx.stop_propagation();
+                                let _ = remove_view.update(cx, |this, cx| {
+                                    this.toolbar_action(
+                                        ToolbarAction::ForgetRecentProject(remove_path.clone()),
+                                        window,
+                                        cx,
+                                    )
+                                });
+                            })),
+                    ),
+            );
+            continue;
+        }
         let open_view = view.clone();
         list = list.child(
             Button::new(("recent-project", index))
@@ -197,7 +257,7 @@ fn project_list(
                 .px_2()
                 .rounded_md()
                 .tooltip(display_project_path(&path))
-                .child(project_row(&path, current))
+                .child(project_row(&path, current, false))
                 .on_click(cx.listener(move |popover, _, window, cx| {
                     cx.stop_propagation();
                     popover.dismiss(window, cx);
@@ -214,7 +274,7 @@ fn project_list(
     list
 }
 
-fn project_row(path: &std::path::Path, current: bool) -> Div {
+fn project_row(path: &std::path::Path, current: bool, missing: bool) -> Div {
     let display_path = display_project_path(path);
     let name = path
         .file_name()
@@ -229,8 +289,16 @@ fn project_row(path: &std::path::Path, current: bool) -> Div {
                 .size(px(32.))
                 .flex_shrink_0()
                 .rounded_md()
-                .bg(crate::component::appearance::background(0xeff6ff))
-                .child(icon(IconName::Folder, 17., 0x3b82f6)),
+                .bg(crate::component::appearance::background(if missing {
+                    0xf1f5f9
+                } else {
+                    0xeff6ff
+                }))
+                .child(icon(
+                    IconName::Folder,
+                    17.,
+                    if missing { 0x94a3b8 } else { 0x3b82f6 },
+                )),
         )
         .child(
             v_flex()
@@ -241,6 +309,7 @@ fn project_row(path: &std::path::Path, current: bool) -> Div {
                     h_flex()
                         .items_center()
                         .gap_2()
+                        .min_w_0()
                         .child(
                             div()
                                 .min_w_0()
@@ -259,6 +328,18 @@ fn project_row(path: &std::path::Path, current: bool) -> Div {
                                     .text_size(crate::gui::component::appearance::ui_text_size(10.))
                                     .text_color(crate::component::appearance::foreground(0x2563eb))
                                     .child("当前"),
+                            )
+                        })
+                        .when(missing, |row| {
+                            row.child(
+                                div()
+                                    .flex_shrink_0()
+                                    .px_1()
+                                    .rounded_sm()
+                                    .bg(crate::component::appearance::background(0xfef2f2))
+                                    .text_size(crate::gui::component::appearance::ui_text_size(10.))
+                                    .text_color(crate::component::appearance::foreground(0xdc2626))
+                                    .child("不存在"),
                             )
                         }),
                 )

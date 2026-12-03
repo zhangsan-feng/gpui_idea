@@ -1,5 +1,5 @@
 ## 语言支持
-语言提示跳转使用LSP server 定位
+```
 Java 
 Python 
 Go 
@@ -9,7 +9,8 @@ JavaScript/TypeScript
 PHP 
 图片预览  
 markdown 预览
-
+代码跳转/ 提示 / 使用 LSP server 
+```
 ## 界面预览
 ![b712-645d7dcd950f.png](image_example/b712-645d7dcd950f.png)
 ![104135.png](image_example/104135.png)

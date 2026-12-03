@@ -1,11 +1,13 @@
+use crate::gui::component::path::display_path;
 use crate::gui::main_window::content_area::file_tree::FileTree;
-use crate::gui::main_window::{FileTreeMenuAction, ProjectFile};
+use crate::gui::main_window::{FileTreeMenuAction, ProjectFile, TreeRow};
 use crate::{
     application::lifecycle::run_application,
     data_context::DATA_CONTEXT,
     domain::file_tree::{FileTreeOperation, FileTreeOutcome, ProjectClipboard},
 };
-use gpui_kit::{ClipboardItem, Context, Window};
+use gpui_kit::component::WindowExt as _;
+use gpui_kit::{App, ClipboardItem, Context, Window};
 use std::path::{Path, PathBuf};
 
 impl FileTree {
@@ -80,15 +82,10 @@ impl FileTree {
                             };
                             target
                                 .file_name()
-                                .unwrap_or(target.as_os_str())
-                                .to_string_lossy()
-                                .into_owned()
+                                .map(|name| name.to_string_lossy().into_owned())
+                                .unwrap_or_else(|| display_path(target))
                         } else if absolute {
-                            DATA_CONTEXT
-                                .project_root()
-                                .join(path)
-                                .to_string_lossy()
-                                .into_owned()
+                            display_path(&DATA_CONTEXT.project_root().join(path))
                         } else if path.as_os_str().is_empty() {
                             ".".to_owned()
                         } else {
@@ -118,15 +115,15 @@ impl FileTree {
                 ]);
             }
             FileTreeMenuAction::Copy => {
-                self.run_file_tree_operation(FileTreeOperation::Copy { source: path }, window, cx)
+                let sources = if self.state.project_selection.contains(&path) {
+                    self.state.project_selection.iter().cloned().collect()
+                } else {
+                    vec![path]
+                };
+                self.run_file_tree_operation(FileTreeOperation::Copy { sources }, window, cx)
             }
             FileTreeMenuAction::Paste => {
-                let clipboard = cx.read_from_clipboard().and_then(|item| {
-                    item.metadata().and_then(|metadata| {
-                        serde_json::from_str::<ProjectClipboard>(metadata).ok()
-                    })
-                });
-                if let Some(clipboard) = clipboard {
+                if let Some(clipboard) = self.read_project_clipboard(cx) {
                     self.run_file_tree_operation(
                         FileTreeOperation::Paste {
                             clipboard,
@@ -260,20 +257,40 @@ impl FileTree {
                         ))));
                     }
                     Ok(FileTreeOutcome::Copied(clipboard)) => {
+                        let count = clipboard.sources.len();
+                        let text = clipboard
+                            .sources
+                            .iter()
+                            .map(|source| display_path(&DATA_CONTEXT.project_root().join(source)))
+                            .collect::<Vec<_>>()
+                            .join("\n");
                         cx.write_to_clipboard(ClipboardItem::new_string_with_json_metadata(
-                            DATA_CONTEXT.project_root().join(&clipboard.source).to_string_lossy().into_owned(),
+                            text,
                             clipboard,
                         ));
-                        this.send(crate::event_bus::gui_event::GuiEvent::BottomSidebar(crate::gui::main_window::bottom_sidebar::Event::Notice(Some(
-                            "已复制，可在目标目录粘贴".into(),
-                        ))));
+                        let notice = if count == 1 {
+                            "已复制，可在目标目录粘贴".into()
+                        } else {
+                            format!("已复制 {count} 项，可在目标目录粘贴")
+                        };
+                        this.send(crate::event_bus::gui_event::GuiEvent::BottomSidebar(
+                            crate::gui::main_window::bottom_sidebar::Event::Notice(Some(notice)),
+                        ));
                     }
-                    Ok(FileTreeOutcome::Pasted(path)) => {
-                        this.state.expanded_directories.insert(path.parent().unwrap_or(Path::new("")).to_owned());
-                        this.send(crate::event_bus::gui_event::GuiEvent::BottomSidebar(crate::gui::main_window::bottom_sidebar::Event::Notice(Some(format!(
-                            "已粘贴 {}",
-                            path.display()
-                        )))));
+                    Ok(FileTreeOutcome::Pasted(paths)) => {
+                        for path in &paths {
+                            this.state
+                                .expanded_directories
+                                .insert(path.parent().unwrap_or(Path::new("")).to_owned());
+                        }
+                        let notice = if paths.len() == 1 {
+                            format!("已粘贴 {}", paths[0].display())
+                        } else {
+                            format!("已粘贴 {} 项", paths.len())
+                        };
+                        this.send(crate::event_bus::gui_event::GuiEvent::BottomSidebar(
+                            crate::gui::main_window::bottom_sidebar::Event::Notice(Some(notice)),
+                        ));
                     }
                     Err(error) => {
                         if inline_operation {
@@ -299,6 +316,130 @@ impl FileTree {
 }
 
 impl FileTree {
+    pub(in crate::gui) fn read_project_clipboard(&self, cx: &App) -> Option<ProjectClipboard> {
+        cx.read_from_clipboard()
+            .and_then(|item| {
+                item.metadata()
+                    .and_then(|metadata| serde_json::from_str::<ProjectClipboard>(metadata).ok())
+            })
+            .filter(|item| {
+                item.kind == "gpui-idea-project-entry"
+                    && item.project_root == DATA_CONTEXT.project_root()
+                    && !item.sources.is_empty()
+            })
+    }
+
+    fn entry_kind(&self, path: &Path) -> Option<(bool, bool)> {
+        if path.as_os_str().is_empty() {
+            return Some((true, false));
+        }
+        if let Some(kind) = self.state.tree_rows.iter().find_map(|row| match row {
+            TreeRow::Entry(entry, _) if entry.relative_path == path => {
+                Some((entry.is_directory, entry.is_link))
+            }
+            _ => None,
+        }) {
+            return Some(kind);
+        }
+        let (_, snapshots) = DATA_CONTEXT.project.file_tree.snapshots();
+        snapshots
+            .get(path.parent().unwrap_or(Path::new("")))
+            .and_then(|snapshot| {
+                snapshot
+                    .entries
+                    .iter()
+                    .find(|entry| entry.relative_path == path)
+                    .map(|entry| (entry.is_directory, entry.is_link))
+            })
+    }
+
+    pub(in crate::gui) fn copy_selected_entries(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<FileTree>,
+    ) {
+        if !DATA_CONTEXT.has_project()
+            || !self.state.project_tree_focus.is_focused(window)
+            || self.state.inline_file_edit.is_some()
+            || window.has_active_dialog(cx)
+        {
+            cx.propagate();
+            return;
+        }
+        let sources: Vec<_> = self
+            .state
+            .project_selection
+            .iter()
+            .filter(|path| !path.as_os_str().is_empty())
+            .cloned()
+            .collect();
+        if sources.is_empty() {
+            return;
+        }
+        self.run_file_tree_operation(FileTreeOperation::Copy { sources }, window, cx);
+    }
+
+    pub(in crate::gui) fn paste_into_selection(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<FileTree>,
+    ) {
+        if !DATA_CONTEXT.has_project()
+            || !self.state.project_tree_focus.is_focused(window)
+            || self.state.inline_file_edit.is_some()
+            || window.has_active_dialog(cx)
+        {
+            cx.propagate();
+            return;
+        }
+        let Some(clipboard) = self.read_project_clipboard(cx) else {
+            self.send(crate::event_bus::gui_event::GuiEvent::BottomSidebar(
+                crate::gui::main_window::bottom_sidebar::Event::Notice(Some(
+                    "请先在项目文件树中复制文件或目录".into(),
+                )),
+            ));
+            crate::event_bus::EVENT_BUS.refresh_gui.notify(&[
+                crate::event_bus::refresh_gui::GuiComponent::FileTree,
+                crate::event_bus::refresh_gui::GuiComponent::Editor,
+                crate::event_bus::refresh_gui::GuiComponent::BottomSidebar,
+            ]);
+            return;
+        };
+        let target_path = self
+            .state
+            .active_selection
+            .as_ref()
+            .filter(|path| self.state.project_selection.contains(*path))
+            .cloned()
+            .or_else(|| {
+                let mut paths: Vec<_> = self.state.project_selection.iter().cloned().collect();
+                paths.sort();
+                paths.into_iter().next()
+            });
+        let mut directory = match target_path {
+            None => PathBuf::new(),
+            Some(path) => match self.entry_kind(&path) {
+                Some((_, true)) => return,
+                Some((true, false)) => path,
+                Some((false, false)) | None => path.parent().unwrap_or(Path::new("")).to_owned(),
+            },
+        };
+        // Pressing Ctrl+C then Ctrl+V on a selected folder duplicates it beside itself.
+        if !directory.as_os_str().is_empty()
+            && clipboard.sources.iter().any(|source| source == &directory)
+        {
+            directory = directory.parent().unwrap_or(Path::new("")).to_owned();
+        }
+        self.run_file_tree_operation(
+            FileTreeOperation::Paste {
+                clipboard,
+                directory,
+            },
+            window,
+            cx,
+        );
+    }
+
     pub(in crate::gui) fn remove_deleted_entries(
         &mut self,
         source: &Path,
@@ -308,6 +449,14 @@ impl FileTree {
         self.state
             .project_selection
             .retain(|path| !path.starts_with(source));
+        if self
+            .state
+            .active_selection
+            .as_ref()
+            .is_some_and(|path| path.starts_with(source))
+        {
+            self.state.active_selection = None;
+        }
         self.state
             .expanded_directories
             .retain(|path| !path.starts_with(source));

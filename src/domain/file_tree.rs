@@ -26,7 +26,8 @@ pub(crate) struct FileTreeBatchOutcome {
 pub struct ProjectClipboard {
     pub kind: String,
     pub project_root: PathBuf,
-    pub source: PathBuf,
+    #[serde(default)]
+    pub sources: Vec<PathBuf>,
 }
 
 pub enum FileTreeOperation {
@@ -49,7 +50,7 @@ pub enum FileTreeOperation {
         source: PathBuf,
     },
     Copy {
-        source: PathBuf,
+        sources: Vec<PathBuf>,
     },
     Paste {
         clipboard: ProjectClipboard,
@@ -67,5 +68,5 @@ pub enum FileTreeOutcome {
     Deleted(PathBuf),
     Revealed,
     Copied(ProjectClipboard),
-    Pasted(PathBuf),
+    Pasted(Vec<PathBuf>),
 }

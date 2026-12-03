@@ -1,8 +1,19 @@
 use anyhow::{Context, Result, bail};
 use std::{
+    collections::HashSet,
     path::{Path, PathBuf},
     process::Command,
 };
+pub(super) fn directory_exists(path: &Path) -> bool {
+    path.is_absolute() && matches!(std::fs::metadata(path), Ok(metadata) if metadata.is_dir())
+}
+pub(super) fn missing_directories(paths: Vec<PathBuf>) -> HashSet<String> {
+    paths
+        .into_iter()
+        .filter(|path| !directory_exists(path))
+        .map(|path| crate::domain::history::project_identity(&path))
+        .collect()
+}
 pub(super) fn validate(path: &Path) -> Result<PathBuf> {
     if !path.is_absolute() {
         bail!("请选择项目的完整目录路径");

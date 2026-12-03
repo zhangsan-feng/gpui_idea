@@ -1,17 +1,10 @@
-use super::{CompletionDropdown, CompletionRegistry, ShowCodeCompletions};
+use super::{CompletionDropdown, CompletionRegistry};
+use crate::application::editor::shortcuts::ShowCodeCompletions;
 use gpui_kit::component::input::{EditorState, Enter, Escape, MoveDown, MoveUp};
 use gpui_kit::{
-    App, AppContext as _, Div, Entity, InteractiveElement as _, IntoElement, KeyBinding,
-    ParentElement as _, Styled as _, Window, div,
+    App, AppContext as _, Div, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
+    Styled as _, Window, div,
 };
-
-pub(crate) fn install_keys(cx: &mut App) {
-    cx.bind_keys([KeyBinding::new(
-        "ctrl-space",
-        ShowCodeCompletions,
-        Some("Input && mode == editor"),
-    )]);
-}
 
 pub(crate) fn attach(
     editor: &Entity<EditorState>,
@@ -56,6 +49,12 @@ pub(crate) fn dismiss(editor: &Entity<EditorState>, cx: &mut App) {
     if let Some(menu) = menu {
         menu.update(cx, |menu, cx| menu.dismiss(cx));
     }
+}
+
+pub(crate) fn is_open(editor: &Entity<EditorState>, cx: &App) -> bool {
+    cx.try_global::<CompletionRegistry>()
+        .and_then(|registry| registry.0.get(&editor.entity_id()))
+        .is_some_and(|menu| !menu.read(cx).items.is_empty())
 }
 
 pub(crate) fn wrap(editor: &Entity<EditorState>, content: impl IntoElement, cx: &App) -> Div {

@@ -52,6 +52,7 @@ async fn main() -> anyhow::Result<()> {
                 gpui_kit::init(cx);
                 infrastructure::logging::log_memory("components_initialized");
                 gui::component::terminal::init(cx);
+                gui::main_window::content_area::file_tree::init(cx);
                 Theme::change(ThemeMode::Light, None, cx);
                 Theme::set_scrollbar_mode(ScrollbarMode::Always, cx);
 

@@ -2,6 +2,9 @@ use super::{ProjectsService, core};
 use anyhow::Result;
 use std::path::PathBuf;
 impl ProjectsService {
+    pub(crate) async fn refresh_recent_availability(&self) -> Result<()> {
+        core::refresh_recent_availability().await
+    }
     pub(crate) async fn open(&self, path: PathBuf) -> Result<()> {
         core::open(path).await
     }

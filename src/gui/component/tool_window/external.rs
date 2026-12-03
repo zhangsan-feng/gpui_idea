@@ -31,11 +31,7 @@ pub(crate) fn open<V: Render>(
             traffic_light_position: None,
         }),
         window_decorations: Some(WindowDecorations::Client),
-        kind: if options.resizable {
-            WindowKind::Normal
-        } else {
-            WindowKind::Dialog
-        },
+        kind: WindowKind::Dialog,
         is_resizable: options.resizable,
         is_minimizable: false,
         focus: true,

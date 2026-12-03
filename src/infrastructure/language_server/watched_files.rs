@@ -1,10 +1,16 @@
 use super::LanguageServers;
 use crate::event_bus::FileChanges;
 use lsp_types::FileChangeType;
-use std::path::Path;
+use std::{
+    path::{Path, PathBuf},
+    sync::atomic::Ordering,
+    time::Duration,
+};
 
 impl LanguageServers {
-    pub(crate) async fn files_changed(&self, root: &Path, changes: &FileChanges) {
+    /// Synchronizes filesystem events to matching workspace sessions in order.
+    /// Returns the paths confirmed deleted on disk so callers can clear stale caches.
+    pub(crate) async fn files_changed(&self, root: &Path, changes: &FileChanges) -> Vec<PathBuf> {
         let identity = crate::domain::history::project_identity(root);
         let sessions: Vec<_> = self
             .sessions
@@ -15,7 +21,7 @@ impl LanguageServers {
             .cloned()
             .collect();
         if sessions.is_empty() {
-            return;
+            return Vec::new();
         }
         if changes.rescan {
             // A dropped watcher batch has no reliable paths. Recreate lazily so
@@ -31,14 +37,16 @@ impl LanguageServers {
                     .clear();
             }
             tracing::info!(root = %root.display(), "LSP sessions invalidated after filesystem rescan");
-            return;
+            return Vec::new();
         }
         let mut events = Vec::new();
+        let mut deleted_paths: Vec<PathBuf> = Vec::new();
         for path in changes.paths.union(&changes.tree_paths) {
             let kind = match tokio::fs::metadata(path).await {
                 Ok(_) if changes.tree_paths.contains(path) => FileChangeType::CREATED,
                 Ok(_) => FileChangeType::CHANGED,
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    deleted_paths.push(path.clone());
                     FileChangeType::DELETED
                 }
                 Err(error) => {
@@ -48,20 +56,37 @@ impl LanguageServers {
             };
             events.push((path.clone(), kind));
         }
+        if events.is_empty() {
+            return deleted_paths;
+        }
         for slot in sessions {
             slot.watched_files
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
                 .extend(events.iter().cloned());
-            // Busy sessions flush at the next document synchronization. Never
-            // stall filesystem refresh behind indexing or a long LSP request.
-            if let Ok(session) = slot.session.try_lock() {
-                if let Some(session) = session.as_ref() {
-                    if let Err(error) = session.flush_watched_files().await {
-                        tracing::warn!(root = %root.display(), %error, "LSP filesystem synchronization failed");
-                    }
+            let Ok(mut session) =
+                tokio::time::timeout(Duration::from_secs(5), slot.session.lock()).await
+            else {
+                continue;
+            };
+            if self.stopping.load(Ordering::Acquire) {
+                break;
+            }
+            let Some(active) = session.as_mut() else {
+                continue;
+            };
+            if !active.alive() {
+                continue;
+            }
+            for path in &deleted_paths {
+                if let Err(error) = active.close_documents_under(path).await {
+                    tracing::debug!(path = %path.display(), %error, "LSP didClose for deleted file failed");
                 }
             }
+            if let Err(error) = active.flush_watched_files().await {
+                tracing::warn!(root = %root.display(), %error, "LSP filesystem synchronization failed");
+            }
         }
+        deleted_paths
     }
 }

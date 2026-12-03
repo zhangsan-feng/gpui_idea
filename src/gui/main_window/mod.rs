@@ -7,7 +7,10 @@ pub(crate) mod window_bar;
 
 mod ui;
 
-use gpui_kit::{AppContext as _, Context, IntoElement, Modifiers, Render, Subscription, Window};
+use crate::application::editor::shortcuts;
+use gpui_kit::{
+    AppContext as _, Context, Focusable as _, IntoElement, Render, Subscription, Window,
+};
 
 pub(super) use editor::{CloseAllDocuments, SaveDocument};
 
@@ -30,27 +33,33 @@ pub struct Workspace {
 impl Workspace {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let parent = cx.weak_entity();
-        let workspace_id = parent.entity_id();
         let window_id = window.window_handle().window_id();
-        let search_modifiers = Modifiers {
-            control: true,
-            shift: true,
-            ..Modifiers::default()
-        };
-        // The workspace may have no focused view, for example before opening a file.
+        let search_parent = parent.clone();
+        // Keep project search available even before the workspace has a focused view.
         let search_shortcut = cx.intercept_keystrokes(move |event, window, cx| {
-            if window.window_handle().window_id() == window_id
-                && event.keystroke.key.eq_ignore_ascii_case("r")
-                && event.keystroke.modifiers == search_modifiers
+            if window.window_handle().window_id() != window_id
+                || !shortcuts::is_project_search(&event.keystroke)
             {
-                cx.stop_propagation();
-                crate::event_bus::EVENT_BUS.gui_event.send(
-                    workspace_id,
-                    crate::event_bus::gui_event::GuiEvent::WindowBar(
-                        window_bar::Event::ToolbarAction(ToolbarAction::Search),
-                    ),
-                );
+                return;
             }
+            let Some(workspace) = search_parent.upgrade() else {
+                return;
+            };
+            let editor = workspace.read(cx).editor.read(cx);
+            let query = editor
+                .state
+                .editors
+                .get(&editor.state.selected_file)
+                .map(|editor| editor.read(cx))
+                .filter(|editor| editor.focus_handle(cx).is_focused(window))
+                .and_then(shortcuts::project_search_query);
+            cx.stop_propagation();
+            crate::event_bus::EVENT_BUS.gui_event.send(
+                workspace.entity_id(),
+                crate::event_bus::gui_event::GuiEvent::WindowBar(window_bar::Event::ToolbarAction(
+                    ToolbarAction::Search(query),
+                )),
+            );
         });
         let this = Self {
             editor: cx.new(|cx| editor::Editor::new(parent.clone(), window, cx)),

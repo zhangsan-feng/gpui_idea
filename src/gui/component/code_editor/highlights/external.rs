@@ -14,8 +14,11 @@ pub(in crate::gui::component::code_editor) fn attach(
     if !cx.has_global::<HighlightRegistry>() {
         cx.set_global(HighlightRegistry::default());
     }
-    let decorations = editor.update(cx, |state, cx| {
-        state.create_range_decorations_collection(vec![], cx)
+    let (decorations, bracket_decorations) = editor.update(cx, |state, cx| {
+        (
+            state.create_range_decorations_collection(vec![], cx),
+            state.create_range_decorations_collection(vec![], cx),
+        )
     });
     let highlights = cx.new(|cx| {
         let observer = cx.observe_in(editor, window, |this: &mut Highlights, _, window, cx| {
@@ -32,10 +35,15 @@ pub(in crate::gui::component::code_editor) fn attach(
             editor: editor.downgrade(),
             path,
             decorations,
+            bracket_decorations,
             snapshot: None,
+            bracket_visible: None,
             generation: 0,
+            bracket_generation: 0,
             cancellation: None,
+            bracket_cancellation: None,
             pending: None,
+            bracket_pending: None,
             _subscriptions: vec![observer, events],
         }
     });

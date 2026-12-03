@@ -1,7 +1,13 @@
 use super::{ProjectStore, core};
 use anyhow::Result;
-use std::path::PathBuf;
+use std::{collections::HashSet, path::PathBuf};
 impl ProjectStore {
+    pub(crate) async fn directory_exists(&self, path: PathBuf) -> Result<bool> {
+        Ok(tokio::task::spawn_blocking(move || core::directory_exists(&path)).await?)
+    }
+    pub(crate) async fn missing_directories(&self, paths: Vec<PathBuf>) -> Result<HashSet<String>> {
+        Ok(tokio::task::spawn_blocking(move || core::missing_directories(paths)).await?)
+    }
     pub(crate) async fn validate(&self, path: PathBuf) -> Result<PathBuf> {
         tokio::task::spawn_blocking(move || core::validate(&path)).await?
     }

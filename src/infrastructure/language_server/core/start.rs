@@ -7,6 +7,7 @@ impl Session {
         family: &str,
         status: crate::infrastructure::language_server::status::SessionStatus,
         inventory: watch::Sender<Vec<crate::domain::language_server::LanguageServerInfo>>,
+        diagnostics: mpsc::UnboundedSender<crate::domain::language_server::DiagnosticUpdate>,
         stopping: Arc<AtomicBool>,
     ) -> Result<Self> {
         // PATH lookup and launcher inspection perform filesystem IO off the GUI thread.
@@ -59,8 +60,11 @@ impl Session {
         let root_uri = uri(root)?;
         let workspace_folders = json!([{"uri": root_uri, "name": root.file_name().unwrap_or_default().to_string_lossy()}]);
         let reader_workspace_folders = workspace_folders.clone();
+        let reader_diagnostics = diagnostics.clone();
         let reader = tokio::spawn(async move {
             let _registration = registration;
+            let _diagnostic_guard =
+                diagnostics::DiagnosticServerGuard::new(server_id, reader_diagnostics.clone());
             let mut stdout = BufReader::new(stdout);
             loop {
                 let result = read_message(&mut stdout).await;
@@ -78,6 +82,14 @@ impl Session {
                                 let _ = sender.send(Err(error)).await;
                                 break;
                             }
+                        } else if message.get("method").and_then(Value::as_str)
+                            == Some("textDocument/publishDiagnostics")
+                        {
+                            diagnostics::handle_publish_diagnostics(
+                                server_id,
+                                &message,
+                                &reader_diagnostics,
+                            );
                         } else if matches!(
                             message.get("method").and_then(Value::as_str),
                             Some("window/logMessage" | "window/showMessage")
@@ -125,8 +137,11 @@ impl Session {
             stderr,
             sequence: 0,
             sync_kind: 1,
+            save_include_text: false,
             completion_supported: false,
             definition_supported: false,
+            type_definition_supported: false,
+            hover_supported: false,
             highlight_supported: false,
             formatting_supported: false,
             file_run_supported: false,
@@ -151,9 +166,18 @@ impl Session {
                             "didChangeWatchedFiles":{"dynamicRegistration":true}},
                         "textDocument":{
                             "completion":{"completionItem":{"snippetSupport":true,"insertReplaceSupport":true}},
-                            "definition":{"linkSupport":true},"synchronization":{"didSave":true},
+                            "definition":{"linkSupport":true},
+                            "typeDefinition":{"linkSupport":true},
+                            "hover":{"contentFormat":["markdown","plaintext"]},
+                            "synchronization":{"didSave":true},
                             "formatting":{"dynamicRegistration":false},
                             "documentHighlight":{"dynamicRegistration":false},
+                            "publishDiagnostics":{
+                                "relatedInformation":true,
+                                "versionSupport":true,
+                                "codeDescriptionSupport":true,
+                                "tagSupport":{"valueSet":[1,2]}
+                            },
                             "semanticTokens":{
                                 "requests":{"full":true},"formats":["relative"],
                                 "tokenTypes":["namespace","type","struct","variable","function","method","macro","keyword","comment","string","number","operator"],
@@ -188,6 +212,10 @@ impl Session {
             .or_else(|| capabilities.pointer("/capabilities/textDocumentSync"))
             .and_then(Value::as_u64)
             .unwrap_or(0);
+        session.save_include_text = capabilities
+            .pointer("/capabilities/textDocumentSync/save/includeText")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         let supports = |name: &str| {
             capabilities["capabilities"]
                 .get(name)
@@ -195,6 +223,8 @@ impl Session {
         };
         session.completion_supported = supports("completionProvider");
         session.definition_supported = supports("definitionProvider");
+        session.type_definition_supported = supports("typeDefinitionProvider");
+        session.hover_supported = supports("hoverProvider");
         session.highlight_supported = supports("documentHighlightProvider");
         session.formatting_supported = supports("documentFormattingProvider");
         session.file_run_supported = super::super::languages::get(family)?

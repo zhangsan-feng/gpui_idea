@@ -110,6 +110,14 @@ impl FileTree {
                                 .any(|entry| entry.relative_path == *path)
                     })
             });
+            if self
+                .state
+                .active_selection
+                .as_ref()
+                .is_some_and(|path| !self.state.project_selection.contains(path))
+            {
+                self.state.active_selection = None;
+            }
         }
         let mut rows = Vec::new();
         if self.state.expanded_directories.contains(Path::new("")) {
@@ -211,6 +219,11 @@ impl FileTree {
             .iter()
             .map(|path| remap(path))
             .collect();
+        self.state.active_selection = self
+            .state
+            .active_selection
+            .as_ref()
+            .map(|path| remap(path));
         self.state.expanded_directories = self
             .state
             .expanded_directories

@@ -1,32 +1,7 @@
-use super::{LinkScope, OutdentEdit, core};
+use super::{LinkScope, core};
 use anyhow::{Context, Result};
 use ropey::Rope;
 use std::ops::Range;
-
-pub(crate) fn outdent_edit(text: &Rope, selection: Range<usize>) -> Option<OutdentEdit> {
-    let edit = core::outdent_edit(text, selection)?;
-    tracing::debug!(
-        removed_bytes = edit.range.len() - edit.replacement.len(),
-        "outdenting short or mixed document whitespace"
-    );
-    Some(edit)
-}
-
-#[cfg(windows)]
-pub(crate) async fn clipboard_text_with_normalized_breaks() -> Result<Option<String>> {
-    tokio::task::spawn_blocking(|| {
-        let text = crate::infrastructure::clipboard::read_text()?;
-        let (normalized, bare_cr) = core::normalize_pasted_line_endings(&text)?;
-        tracing::debug!(
-            bare_cr,
-            bytes = text.len(),
-            "normalizing pasted line endings"
-        );
-        Some(normalized)
-    })
-    .await
-    .context("读取编辑器剪贴板任务失败")
-}
 
 pub(crate) async fn web_link_at_offset(
     buffer: Rope,

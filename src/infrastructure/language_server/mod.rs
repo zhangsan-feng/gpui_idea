@@ -1,8 +1,10 @@
 mod completion;
 mod core;
+mod diagnostics;
 mod external;
 mod formatting;
 mod highlights;
+mod hover;
 mod inventory;
 mod languages;
 mod launch;
@@ -17,7 +19,7 @@ pub(in crate::infrastructure) use packages::is_code_package_directory;
 pub(in crate::infrastructure) use runnables::local_file_run_configuration;
 
 use std::{collections::HashMap, path::PathBuf, sync::Arc};
-use tokio::sync::{Mutex, watch};
+use tokio::sync::{Mutex, mpsc, watch};
 
 type WatchedFiles = Arc<std::sync::Mutex<HashMap<PathBuf, lsp_types::FileChangeType>>>;
 
@@ -47,6 +49,10 @@ pub(crate) struct LanguageServers {
     sessions: Mutex<HashMap<(PathBuf, &'static str), Arc<SessionSlot>>>,
     status: status::StatusRegistry,
     inventory: watch::Sender<Vec<crate::domain::language_server::LanguageServerInfo>>,
+    diagnostics_tx: mpsc::UnboundedSender<crate::domain::language_server::DiagnosticUpdate>,
+    diagnostics_rx: std::sync::Mutex<
+        Option<mpsc::UnboundedReceiver<crate::domain::language_server::DiagnosticUpdate>>,
+    >,
     stopping: Arc<std::sync::atomic::AtomicBool>,
     updates_started: std::sync::atomic::AtomicBool,
 }

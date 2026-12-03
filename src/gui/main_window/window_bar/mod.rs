@@ -52,13 +52,14 @@ pub(in crate::gui) fn init_component_data(
 #[derive(Clone)]
 pub(crate) enum ToolbarAction {
     OpenRecentProject(PathBuf),
+    ForgetRecentProject(PathBuf),
     OpenProject,
     CreateProject,
     FormatCode,
     ManageProjects,
     Back,
     Forward,
-    Search,
+    Search(Option<String>),
     Tool(ToolWindow),
     RefreshGit,
     CopyBranch,

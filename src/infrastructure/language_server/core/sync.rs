@@ -38,7 +38,56 @@ fn edit_boundary(text: &str, byte: usize) -> bool {
             && text.as_bytes().get(byte) == Some(&b'\n'))
 }
 
+fn normalize_cmp_path(path: &std::path::Path) -> String {
+    let raw = path.to_string_lossy();
+    #[cfg(windows)]
+    {
+        let trimmed = raw
+            .strip_prefix("\\\\?\\UNC\\")
+            .map(|rest| format!("\\\\{rest}"))
+            .or_else(|| raw.strip_prefix("\\\\?\\").map(str::to_owned))
+            .unwrap_or_else(|| raw.into_owned());
+        trimmed.replace('\\', "/").to_ascii_lowercase()
+    }
+    #[cfg(not(windows))]
+    {
+        raw.into_owned()
+    }
+}
+
+fn path_matches_or_under(candidate: &std::path::Path, prefix: &std::path::Path) -> bool {
+    let candidate = normalize_cmp_path(candidate);
+    let prefix = normalize_cmp_path(prefix);
+    candidate == prefix
+        || candidate
+            .strip_prefix(&prefix)
+            .is_some_and(|rest| rest.starts_with('/'))
+}
+
 impl super::Session {
+    pub(in crate::infrastructure::language_server) async fn close_documents_under(
+        &mut self,
+        prefix: &std::path::Path,
+    ) -> anyhow::Result<()> {
+        let targets: Vec<_> = self
+            .documents
+            .keys()
+            .filter(|known| path_matches_or_under(known, prefix))
+            .cloned()
+            .collect();
+        for closed_path in targets {
+            self.documents.remove(&closed_path);
+            self.warmed.remove(&closed_path);
+            tracing::debug!(path = %closed_path.display(), "LSP textDocument/didClose sent");
+            self.notify(
+                "textDocument/didClose",
+                json!({"textDocument":{"uri":super::uri(&closed_path)?}}),
+            )
+            .await?;
+        }
+        Ok(())
+    }
+
     pub(in crate::infrastructure::language_server) fn set_watched_files(
         &mut self,
         pending: super::super::WatchedFiles,

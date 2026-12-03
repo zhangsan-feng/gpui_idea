@@ -1,15 +1,7 @@
-gpui_kit::actions!(
-    workspace,
-    [
-        FormatCode,
-        SaveDocument,
-        CloseAllDocuments,
-        RunEditorFile,
-        RevealEditorFile,
-        CopyEditorProjectPath,
-        CopyEditorAbsolutePath
-    ]
-);
+pub(crate) use crate::application::editor::shortcuts::{
+    CloseAllDocuments, CopyEditorAbsolutePath, CopyEditorProjectPath, FormatCode, RevealEditorFile,
+    RunEditorFile, SaveDocument,
+};
 use crate::domain::history::MarkdownMode;
 use std::path::Path;
 mod core;

@@ -4,17 +4,29 @@ use anyhow::{Context, Result, bail};
 use lsp_types::{Location, Position};
 use std::sync::atomic::Ordering;
 use std::{collections::HashMap, path::PathBuf, sync::Arc, time::Duration};
-use tokio::sync::{Mutex, watch};
+use tokio::sync::{Mutex, mpsc, watch};
 
 impl LanguageServers {
     pub(crate) fn new() -> Self {
+        let (diagnostics_tx, diagnostics_rx) = mpsc::unbounded_channel();
         Self {
             sessions: Mutex::new(HashMap::new()),
             status: super::status::StatusRegistry::new(),
             inventory: watch::channel(Vec::new()).0,
+            diagnostics_tx,
+            diagnostics_rx: std::sync::Mutex::new(Some(diagnostics_rx)),
             stopping: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             updates_started: std::sync::atomic::AtomicBool::new(false),
         }
+    }
+
+    pub(crate) fn take_diagnostics_receiver(
+        &self,
+    ) -> Option<mpsc::UnboundedReceiver<crate::domain::language_server::DiagnosticUpdate>> {
+        self.diagnostics_rx
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take()
     }
 
     pub(crate) fn subscribe_status(&self) -> watch::Receiver<LanguageServerStatus> {

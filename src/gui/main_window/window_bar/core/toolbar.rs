@@ -33,14 +33,15 @@ impl WindowBar {
                 cx,
             ),
             ToolbarAction::OpenRecentProject(path) => self.open_recent_project(path, cx),
+            ToolbarAction::ForgetRecentProject(path) => self.forget_recent_project(path, cx),
             ToolbarAction::Back => self.send(crate::event_bus::gui_event::GuiEvent::Editor(
                 crate::gui::main_window::content_area::editor::Event::Navigate(false),
             )),
             ToolbarAction::Forward => self.send(crate::event_bus::gui_event::GuiEvent::Editor(
                 crate::gui::main_window::content_area::editor::Event::Navigate(true),
             )),
-            ToolbarAction::Search => self.send(crate::event_bus::gui_event::GuiEvent::FileTree(
-                crate::gui::main_window::content_area::file_tree::Event::OpenSearch,
+            ToolbarAction::Search(query) => self.send(crate::event_bus::gui_event::GuiEvent::FileTree(
+                crate::gui::main_window::content_area::file_tree::Event::OpenSearch(query),
             )),
             ToolbarAction::Tool(tool) => {
                 self.send(crate::event_bus::gui_event::GuiEvent::BottomPanel(

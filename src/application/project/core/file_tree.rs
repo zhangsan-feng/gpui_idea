@@ -104,6 +104,16 @@ impl ProjectService {
         self.file_tree_operation_unlocked(operation).await
     }
 
+    pub(super) fn notify_lsp_tree_changes(&self, root: &Path, relative_paths: &[&Path]) {
+        let mut changes = crate::event_bus::FileChanges::default();
+        for relative in relative_paths {
+            changes.tree_paths.insert(root.join(relative));
+        }
+        crate::event_bus::EVENT_BUS
+            .lsp_event
+            .files_changed(root.to_owned(), changes);
+    }
+
     pub(in crate::application::project) async fn file_tree_operation_unlocked(
         &self,
         operation: FileTreeOperation,
@@ -117,9 +127,10 @@ impl ProjectService {
                 let change = files
                     .begin_gui_file_change(root.clone(), vec![path.clone()])
                     .await?;
-                change.finish(files.create_directory(root, path.clone()).await)?;
+                change.finish(files.create_directory(root.clone(), path.clone()).await)?;
                 self.refresh_local_directories(&[&directory, &path], None)
                     .await;
+                self.notify_lsp_tree_changes(&root, &[path.as_path()]);
                 tracing::info!(path = %path.display(), "project directory created");
                 Ok(FileTreeOutcome::DirectoryCreated(path))
             }
@@ -129,8 +140,9 @@ impl ProjectService {
                 let change = files
                     .begin_gui_file_change(root.clone(), vec![path.clone()])
                     .await?;
-                change.finish(files.create_file(root, path.clone(), Vec::new()).await)?;
+                change.finish(files.create_file(root.clone(), path.clone(), Vec::new()).await)?;
                 self.refresh_local_directories(&[&directory], None).await;
+                self.notify_lsp_tree_changes(&root, &[path.as_path()]);
                 tracing::info!(path = %path.display(), "project file created");
                 Ok(FileTreeOutcome::Created(path))
             }
@@ -146,7 +158,7 @@ impl ProjectService {
                     .await?;
                 change.finish(
                     files
-                        .rename(root, source.clone(), destination.clone())
+                        .rename(root.clone(), source.clone(), destination.clone())
                         .await,
                 )?;
                 self.invalidate_moved_run_target(&source, &destination);
@@ -155,6 +167,7 @@ impl ProjectService {
                     Some((&source, &destination)),
                 )
                 .await;
+                self.notify_lsp_tree_changes(&root, &[source.as_path(), destination.as_path()]);
                 tracing::info!(source = %source.display(), destination = %destination.display(), "project entry renamed");
                 Ok(FileTreeOutcome::Renamed {
                     source,
@@ -185,6 +198,7 @@ impl ProjectService {
                 );
                 let directories: Vec<_> = directories.iter().map(|path| path.as_path()).collect();
                 self.refresh_local_directories(&directories, None).await;
+                self.notify_lsp_tree_changes(&root, &[source.as_path()]);
                 tracing::info!(path = %source.display(), "project entry deleted");
                 Ok(FileTreeOutcome::Deleted(source))
             }
@@ -192,37 +206,75 @@ impl ProjectService {
                 files.reveal_entry(root, source).await?;
                 Ok(FileTreeOutcome::Revealed)
             }
-            FileTreeOperation::Copy { source } => {
-                ensure_idle(&source)?;
-                files.metadata(root.clone(), source.clone()).await?;
+            FileTreeOperation::Copy { sources } => {
+                let sources = crate::domain::file_tree::selection_roots(sources);
+                if sources.is_empty() {
+                    bail!("请先选择要复制的文件或目录");
+                }
+                for source in &sources {
+                    ensure_idle(source)?;
+                    files.metadata(root.clone(), source.clone()).await?;
+                }
                 Ok(FileTreeOutcome::Copied(ProjectClipboard {
                     kind: "gpui-idea-project-entry".into(),
                     project_root: root,
-                    source,
+                    sources,
                 }))
             }
             FileTreeOperation::Paste {
                 clipboard,
                 directory,
             } => {
-                if clipboard.kind != "gpui-idea-project-entry" || clipboard.project_root != root {
+                if clipboard.kind != "gpui-idea-project-entry"
+                    || clipboard.project_root != root
+                    || clipboard.sources.is_empty()
+                {
                     bail!("请先复制当前项目中的文件或目录");
                 }
-                ensure_idle(&clipboard.source)?;
-                let destination = files
-                    .copy_destination(root.clone(), clipboard.source.clone(), directory.clone())
-                    .await?;
-                let change = files
-                    .begin_gui_file_change(root.clone(), vec![destination.clone()])
-                    .await?;
-                change.finish(
-                    files
-                        .copy_entry(root, clipboard.source, destination.clone())
-                        .await,
-                )?;
-                self.refresh_local_directories(&[&directory], None).await;
-                tracing::info!(path = %destination.display(), "project entry pasted");
-                Ok(FileTreeOutcome::Pasted(destination))
+                let sources = crate::domain::file_tree::selection_roots(clipboard.sources);
+                for source in &sources {
+                    ensure_idle(source)?;
+                }
+                let mut pasted = Vec::with_capacity(sources.len());
+                let mut failure = None;
+                for source in sources {
+                    let step = async {
+                        let destination = files
+                            .copy_destination(root.clone(), source.clone(), directory.clone())
+                            .await?;
+                        let change = files
+                            .begin_gui_file_change(root.clone(), vec![destination.clone()])
+                            .await?;
+                        change.finish(
+                            files
+                                .copy_entry(root.clone(), source, destination.clone())
+                                .await,
+                        )?;
+                        Ok::<_, anyhow::Error>(destination)
+                    }
+                    .await;
+                    match step {
+                        Ok(destination) => pasted.push(destination),
+                        Err(error) => {
+                            failure = Some(error);
+                            break;
+                        }
+                    }
+                }
+                if !pasted.is_empty() {
+                    self.refresh_local_directories(&[&directory], None).await;
+                    let changed: Vec<_> = pasted.iter().map(|path| path.as_path()).collect();
+                    self.notify_lsp_tree_changes(&root, &changed);
+                }
+                if let Some(error) = failure {
+                    return Err(error);
+                }
+                tracing::info!(
+                    count = pasted.len(),
+                    directory = %directory.display(),
+                    "project entries pasted"
+                );
+                Ok(FileTreeOutcome::Pasted(pasted))
             }
         }
     }

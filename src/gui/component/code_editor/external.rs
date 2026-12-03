@@ -38,13 +38,26 @@ pub(crate) fn definition_pointer(
     super::definition_cursor::install(editor, hitbox, window, cx);
 }
 
+pub(crate) fn diagnostics_pointer(
+    editor: &gpui_kit::Entity<gpui_kit::component::input::EditorState>,
+    hitbox: &gpui_kit::Hitbox,
+    window: &mut gpui_kit::Window,
+    cx: &mut App,
+) {
+    super::diagnostics::install_pointer(editor, hitbox, window, cx);
+}
+
+pub(crate) fn hover_pointer(
+    editor: &gpui_kit::Entity<gpui_kit::component::input::EditorState>,
+    hitbox: &gpui_kit::Hitbox,
+    window: &mut gpui_kit::Window,
+    cx: &mut App,
+) {
+    super::hover::install_pointer(editor, hitbox, window, cx);
+}
+
 pub(crate) fn init(cx: &mut App) -> Result<()> {
-    cx.bind_keys([gpui_kit::KeyBinding::new(
-        "ctrl-d",
-        super::DuplicateLine,
-        Some("Input && mode == editor"),
-    )]);
-    super::completion::install_keys(cx);
+    crate::application::editor::shortcuts::bind_keys(cx);
     core::install(cx)
 }
 
@@ -55,7 +68,10 @@ pub(crate) fn attach_completions(
     cx: &mut App,
 ) {
     editor.update(cx, |state, cx| core::configure_gutter(state, window, cx));
+    crate::application::editor::shortcuts::attach(editor, cx);
     super::highlights::attach(editor, path.to_owned(), window, cx);
+    super::diagnostics::attach(editor, path.to_owned(), window, cx);
+    super::hover::attach(editor, path.to_owned(), window, cx);
     super::completion::attach(
         editor,
         core::language_for_path(path),
@@ -70,35 +86,20 @@ pub(crate) fn completion_dropdown(
     content: impl gpui_kit::IntoElement,
     cx: &App,
 ) -> gpui_kit::Div {
-    use gpui_kit::InteractiveElement as _;
-    use gpui_kit::component::input::{Outdent, OutdentInline};
+    use gpui_kit::{ParentElement as _, Styled as _};
 
-    let cut_editor = editor.clone();
-    let duplicate_editor = editor.clone();
-    let outdent_editor = editor.clone();
-    let outdent_inline_editor = editor.clone();
-    let wrapper = super::completion::wrap(editor, content, cx);
-    #[cfg(windows)]
-    let wrapper = super::paste::capture(wrapper, editor);
-    wrapper
-        .capture_action(move |_: &OutdentInline, window, cx| {
-            if outdent_inline_editor.update(cx, |state, cx| core::outdent(state, window, cx)) {
-                cx.stop_propagation();
-            }
-        })
-        .capture_action(move |_: &Outdent, window, cx| {
-            if outdent_editor.update(cx, |state, cx| core::outdent(state, window, cx)) {
-                cx.stop_propagation();
-            }
-        })
-        .capture_action(move |_: &gpui_kit::component::input::Cut, _, cx| {
-            cut_editor.update(cx, core::select_line_for_cut);
-            // Continue dispatching Cut to the component for clipboard and undo handling.
-        })
-        .capture_action(move |_: &super::DuplicateLine, window, cx| {
-            duplicate_editor.update(cx, |state, cx| core::duplicate_line(state, window, cx));
-            cx.stop_propagation();
-        })
+    let input = crate::application::editor::shortcuts::capture(
+        gpui_kit::div()
+            .size_full()
+            .min_w_0()
+            .min_h_0()
+            .child(content),
+        editor,
+        cx,
+    );
+    let wrapped = super::completion::wrap(editor, input, cx);
+    let wrapped = super::diagnostics::wrap(editor, wrapped, cx);
+    super::hover::wrap(editor, wrapped, cx)
 }
 
 pub(crate) fn dismiss_completions(
@@ -106,6 +107,8 @@ pub(crate) fn dismiss_completions(
     cx: &mut App,
 ) {
     super::completion::dismiss(editor, cx);
+    super::diagnostics::dismiss(editor, cx);
+    super::hover::dismiss(editor, cx);
 }
 
 pub(crate) fn language_for_path(path: &Path) -> &'static str {

@@ -31,7 +31,9 @@ pub(super) fn project_menu(
             .and_then(|metadata| serde_json::from_str::<ProjectClipboard>(metadata).ok())
     });
     let can_paste = clipboard.is_some_and(|item| {
-        item.kind == "gpui-idea-project-entry" && item.project_root == DATA_CONTEXT.project_root()
+        item.kind == "gpui-idea-project-entry"
+            && item.project_root == DATA_CONTEXT.project_root()
+            && !item.sources.is_empty()
     });
     let runnable = view.upgrade().is_some_and(|view| {
         view.read(cx)
@@ -44,6 +46,7 @@ pub(super) fn project_menu(
         menu.item(menu_item(
             "运行",
             IconName::Play,
+            "",
             FileTreeMenuAction::Run,
             enabled && !multiple && !DATA_CONTEXT.project.run_sessions().starting,
             &view,
@@ -57,6 +60,7 @@ pub(super) fn project_menu(
     menu.item(menu_item(
         "新建文件",
         IconName::FilePlus,
+        "",
         FileTreeMenuAction::NewFile,
         enabled && !is_link,
         &view,
@@ -66,6 +70,7 @@ pub(super) fn project_menu(
     .item(menu_item(
         "新建文件夹",
         IconName::Folder,
+        "",
         FileTreeMenuAction::NewDirectory,
         enabled && !is_link,
         &view,
@@ -75,6 +80,7 @@ pub(super) fn project_menu(
     .item(menu_item(
         "重命名",
         IconName::Pencil,
+        "",
         FileTreeMenuAction::Rename,
         enabled && !root && !is_link && !multiple,
         &view,
@@ -88,6 +94,7 @@ pub(super) fn project_menu(
             "删除"
         },
         IconName::Trash,
+        "Delete",
         FileTreeMenuAction::Delete,
         enabled && !root && !is_link,
         &view,
@@ -98,6 +105,7 @@ pub(super) fn project_menu(
     .item(menu_item(
         "打开终端",
         IconName::Terminal,
+        "",
         FileTreeMenuAction::OpenTerminal,
         enabled && !is_link && !multiple,
         &view,
@@ -107,6 +115,7 @@ pub(super) fn project_menu(
     .item(menu_item(
         "打开文件所在目录",
         IconName::FolderOpen,
+        "",
         FileTreeMenuAction::Reveal,
         enabled && !is_link,
         &view,
@@ -116,6 +125,7 @@ pub(super) fn project_menu(
     .item(menu_item(
         "复制名称",
         IconName::Copy,
+        "",
         FileTreeMenuAction::CopyName,
         enabled,
         &view,
@@ -125,6 +135,7 @@ pub(super) fn project_menu(
     .item(menu_item(
         "复制项目路径",
         IconName::Copy,
+        "",
         FileTreeMenuAction::CopyProjectPath,
         enabled,
         &view,
@@ -134,6 +145,7 @@ pub(super) fn project_menu(
     .item(menu_item(
         "复制全盘路径",
         IconName::Copy,
+        "",
         FileTreeMenuAction::CopyAbsolutePath,
         enabled,
         &view,
@@ -142,10 +154,15 @@ pub(super) fn project_menu(
     ))
     .separator()
     .item(menu_item(
-        "复制",
+        if multiple {
+            "复制选中项"
+        } else {
+            "复制"
+        },
         IconName::Copy,
+        "Ctrl+C",
         FileTreeMenuAction::Copy,
-        enabled && !root && !is_link && !multiple,
+        enabled && !root && !is_link,
         &view,
         &path,
         is_directory,
@@ -153,6 +170,7 @@ pub(super) fn project_menu(
     .item(menu_item(
         "粘贴",
         IconName::ClipboardPaste,
+        "Ctrl+V",
         FileTreeMenuAction::Paste,
         enabled && can_paste && !is_link,
         &view,
@@ -164,6 +182,7 @@ pub(super) fn project_menu(
 fn menu_item(
     label: &'static str,
     icon: IconName,
+    shortcut: &'static str,
     action: FileTreeMenuAction,
     enabled: bool,
     view: &WeakEntity<FileTree>,
@@ -174,7 +193,7 @@ fn menu_item(
     crate::gui::component::menu::context_view_item(
         label,
         icon,
-        "",
+        shortcut,
         enabled,
         view,
         move |this, window, cx| {

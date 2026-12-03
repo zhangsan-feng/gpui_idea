@@ -1,6 +1,7 @@
 mod core;
 mod external;
 pub(crate) mod gui_event;
+pub(crate) mod lsp_event;
 pub(crate) mod refresh_gui;
 pub(crate) mod timer_event;
 
@@ -13,7 +14,7 @@ use tokio::sync::broadcast;
 
 pub(crate) static EVENT_BUS: LazyLock<EventBus> = LazyLock::new(EventBus::new);
 
-#[derive(Default, Debug)]
+#[derive(Clone, Default, Debug)]
 pub(crate) struct FileChanges {
     pub(crate) paths: HashSet<PathBuf>,
     /// Paths whose creation, removal or rename can change directory entries.
@@ -33,6 +34,7 @@ pub(crate) struct EventBus {
     pub(crate) refresh_data_context: broadcast::Sender<Arc<RefreshDataContext>>,
     pub(crate) refresh_gui: refresh_gui::RefreshGui,
     pub(crate) gui_event: gui_event::GuiEventBus,
+    pub(crate) lsp_event: lsp_event::LspEventBus,
     pub(crate) timer_event: timer_event::TimerEventBus,
 }
 
@@ -42,6 +44,7 @@ impl EventBus {
             refresh_data_context: broadcast::channel(64).0,
             refresh_gui: Default::default(),
             gui_event: Default::default(),
+            lsp_event: Default::default(),
             timer_event: Default::default(),
         }
     }

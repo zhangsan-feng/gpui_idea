@@ -42,6 +42,8 @@ pub(super) async fn refresh(changes: &FileChanges) {
                 .is_some_and(|snapshot| snapshot.revision != revision);
         }
     }
+    let mut lsp_synced_documents: Vec<(PathBuf, ropey::Rope)> = Vec::new();
+    let mut lsp_closed_documents: Vec<PathBuf> = Vec::new();
     for document in DATA_CONTEXT.documents.snapshots() {
         if !document.path.starts_with(root) || !affected(&document.path) || document.saving {
             continue;
@@ -50,6 +52,15 @@ pub(super) async fn refresh(changes: &FileChanges) {
             .filesystem
             .read_document(document.scope_root.clone(), document.path.clone())
             .await;
+        match &result {
+            Ok(loaded) if !document.dirty() && loaded.document.text != document.text => {
+                lsp_synced_documents.push((document.path.clone(), loaded.document.text.clone()));
+            }
+            Err(_) if !document.dirty() => {
+                lsp_closed_documents.push(document.path.clone());
+            }
+            _ => {}
+        }
         document_updates.push((
             document.clone(),
             match result {
@@ -125,10 +136,17 @@ pub(super) async fn refresh(changes: &FileChanges) {
         statistics,
         image_updated,
     });
-    INFRASTRUCTURE
-        .language_servers
-        .files_changed(root, changes)
-        .await;
+    crate::event_bus::EVENT_BUS
+        .lsp_event
+        .files_changed(root.to_owned(), changes.clone());
+    for path in lsp_closed_documents {
+        crate::event_bus::EVENT_BUS.lsp_event.close_document(path);
+    }
+    for (path, text) in lsp_synced_documents {
+        crate::event_bus::EVENT_BUS
+            .lsp_event
+            .change_document(path, text);
+    }
     crate::application::APPLICATION
         .project
         .schedule_file_run_refresh();

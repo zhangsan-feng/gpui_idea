@@ -1,8 +1,46 @@
 use crate::{application::APPLICATION, domain::history::OpenKind, infrastructure::INFRASTRUCTURE};
 use anyhow::{Result, bail};
 use std::path::PathBuf;
+pub(super) async fn refresh_recent_availability() -> Result<()> {
+    let history = crate::data_context::DATA_CONTEXT.history.snapshot();
+    let paths: Vec<_> = history
+        .entries
+        .iter()
+        .filter(|entry| entry.kind == OpenKind::Project)
+        .map(|entry| entry.path.clone())
+        .collect();
+    let missing = INFRASTRUCTURE.projects.missing_directories(paths).await?;
+    tracing::debug!(
+        missing_count = missing.len(),
+        "recent project path availability refreshed"
+    );
+    crate::data_context::DATA_CONTEXT
+        .history
+        .set_missing_projects(missing);
+    Ok(())
+}
 pub(super) async fn open(path: PathBuf) -> Result<()> {
-    let root = INFRASTRUCTURE.projects.validate(path).await?;
+    let root = match INFRASTRUCTURE.projects.validate(path.clone()).await {
+        Ok(root) => {
+            crate::data_context::DATA_CONTEXT
+                .history
+                .mark_project_missing(&root, false);
+            root
+        }
+        Err(error) => {
+            if !INFRASTRUCTURE
+                .projects
+                .directory_exists(path.clone())
+                .await
+                .unwrap_or(true)
+            {
+                crate::data_context::DATA_CONTEXT
+                    .history
+                    .mark_project_missing(&path, true);
+            }
+            return Err(error);
+        }
+    };
     let current = crate::data_context::DATA_CONTEXT.project_root();
     if root
         .to_string_lossy()

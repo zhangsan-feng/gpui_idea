@@ -42,6 +42,8 @@ pub(super) async fn complete(
                 .into_iter()
                 .filter(|snapshot| {
                     snapshot.path != current
+                        && snapshot.save_error.is_none()
+                        && snapshot.path.is_file()
                         && crate::domain::language_server::language_for_path(&snapshot.path)
                             .and_then(crate::domain::language_server::family)
                             == crate::domain::language_server::family(language)

@@ -1,6 +1,8 @@
 mod configuration;
+mod diagnostics;
 mod formatting;
 mod highlights;
+mod hover;
 mod runnables;
 mod runtime;
 mod start;
@@ -89,8 +91,11 @@ pub(super) struct Session {
     stderr: JoinHandle<()>,
     sequence: u64,
     sync_kind: u64,
+    save_include_text: bool,
     completion_supported: bool,
     definition_supported: bool,
+    type_definition_supported: bool,
+    hover_supported: bool,
     highlight_supported: bool,
     formatting_supported: bool,
     file_run_supported: bool,

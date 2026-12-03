@@ -99,9 +99,12 @@ impl FileTree {
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |this, _, window, cx| {
-                    if !menu_link && !this.state.project_selection.contains(&menu_path) {
-                        this.state.project_selection.clear();
-                        this.state.project_selection.insert(menu_path.clone());
+                    if !menu_link {
+                        if !this.state.project_selection.contains(&menu_path) {
+                            this.state.project_selection.clear();
+                            this.state.project_selection.insert(menu_path.clone());
+                        }
+                        this.state.active_selection = Some(menu_path.clone());
                     }
                     this.state.project_context_target =
                         Some((menu_path.clone(), menu_directory, menu_link));

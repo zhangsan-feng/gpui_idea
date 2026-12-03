@@ -1,6 +1,6 @@
 use super::CompletionDropdown;
 use crate::application::{completion, lifecycle::run_application};
-use gpui_kit::component::input::{EditorState, InputEvent};
+use gpui_kit::component::input::{EditorState, InputEditsEvent, InputEvent};
 use gpui_kit::{Context, Entity, Focusable as _, Window};
 use lsp_types::CompletionResponse;
 use std::time::Duration;
@@ -16,24 +16,40 @@ impl CompletionDropdown {
         let changes = cx.subscribe_in(
             editor,
             window,
-            |this, editor, event, window, cx| match event {
-                InputEvent::Change => {
-                    let skip = std::mem::take(&mut this.skip_next_change);
-                    this.dismiss(cx);
-                    // Continue gopls directory candidates after the insertion's
-                    // change event, which would otherwise cancel a new request.
-                    let import_directory = skip && this.language == "go" && {
-                        let state = editor.read(cx);
-                        state.text().chars_at(state.cursor()).reversed().next() == Some('/')
-                    };
-                    if !skip || import_directory {
+            |this, editor, event: &InputEditsEvent, window, cx| {
+                let skip = std::mem::take(&mut this.skip_next_change);
+                this.dismiss(cx);
+                let state = editor.read(cx);
+                let offset = state.cursor();
+                // Continue gopls directory candidates after accepting a completion.
+                if skip {
+                    if this.language == "go"
+                        && state.text().chars_at(offset).reversed().next() == Some('/')
+                    {
                         this.request(false, window, cx);
                     }
+                    return;
                 }
-                InputEvent::Blur => this.dismiss(cx),
-                _ => {}
+                // Map the caret back through batched edits to find the edit that
+                // inserted the character immediately before it.
+                let mut edit_offset = offset;
+                for (edit, _) in event.edits().iter().rev() {
+                    if edit_offset <= edit.start_byte {
+                        continue;
+                    }
+                    if edit_offset <= edit.new_end_byte {
+                        this.request(false, window, cx);
+                        break;
+                    }
+                    edit_offset = edit.old_end_byte + (edit_offset - edit.new_end_byte);
+                }
             },
         );
+        let blur = cx.subscribe(editor, |this, _, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Blur) {
+                this.dismiss(cx);
+            }
+        });
         let movement = cx.observe(editor, |this, editor, cx| {
             let editor = editor.read(cx);
             if editor.cursor() != this.offset
@@ -56,7 +72,7 @@ impl CompletionDropdown {
             scroll: Default::default(),
             request: None,
             pending: false,
-            _subscriptions: vec![changes, movement],
+            _subscriptions: vec![changes, blur, movement],
         }
     }
 
@@ -86,19 +102,23 @@ impl CompletionDropdown {
             return;
         }
         let offset = state.cursor();
-        if !manual
-            && !state
-                .text()
-                .chars_at(offset)
-                .reversed()
-                .next()
-                .is_some_and(|ch| {
-                    ch.is_alphanumeric()
-                        || matches!(ch, '_' | ':' | '.')
-                        || (self.language == "go" && matches!(ch, '"' | '/'))
-                })
-        {
-            return;
+        if !manual {
+            let mut before_cursor = state.text().chars_at(offset).reversed();
+            let trigger = match before_cursor.next() {
+                Some('"') if self.language == "go" => {
+                    let earlier_quotes = before_cursor
+                        .take_while(|ch| *ch != '\n')
+                        .filter(|ch| *ch == '"')
+                        .count();
+                    earlier_quotes % 2 == 0
+                }
+                Some('/') => self.language == "go",
+                Some(ch) => ch.is_alphanumeric() || matches!(ch, '_' | ':' | '.'),
+                None => false,
+            };
+            if !trigger {
+                return;
+            }
         }
         let text = state.text().clone();
         self.offset = offset;

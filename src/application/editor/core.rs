@@ -1,4 +1,4 @@
-use super::{DOCUMENT_TAB_SIZE, LinkScope, OutdentEdit};
+use super::LinkScope;
 use markdown::{ParseOptions, mdast::Node};
 use regex::Regex;
 use ropey::{LineType, Rope};
@@ -6,85 +6,6 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::LazyLock;
 use url::Url;
-
-pub(super) fn outdent_edit(text: &Rope, selection: Range<usize>) -> Option<OutdentEdit> {
-    let lines = LineType::LF;
-    let first_row = text.byte_to_line_idx(selection.start, lines);
-    let last_row = text.byte_to_line_idx(selection.end, lines);
-    let mut cuts = Vec::new();
-    let mut requires_fallback = false;
-    for row in first_row..=last_row {
-        let start = text.line_to_byte_idx(row, lines);
-        let mut columns = 0;
-        let mut bytes = 0;
-        let mut only_ascii_spaces = true;
-        for ch in text.line(row, lines).chars() {
-            let width = match ch {
-                '\t' => DOCUMENT_TAB_SIZE - columns,
-                ' '
-                | '\u{00a0}'
-                | '\u{1680}'
-                | '\u{2000}'..='\u{200a}'
-                | '\u{202f}'
-                | '\u{205f}' => 1,
-                '\u{3000}' => 2,
-                _ => break,
-            };
-            if columns + width > DOCUMENT_TAB_SIZE {
-                break;
-            }
-            columns += width;
-            bytes += ch.len_utf8();
-            only_ascii_spaces &= ch == ' ';
-            if columns == DOCUMENT_TAB_SIZE {
-                break;
-            }
-        }
-        if bytes > 0 {
-            requires_fallback |= !only_ascii_spaces || columns < DOCUMENT_TAB_SIZE;
-            cuts.push(start..start + bytes);
-        }
-    }
-
-    if !requires_fallback {
-        return None;
-    }
-    let range = cuts.first()?.start..cuts.last()?.end;
-    let map_offset = |offset: usize| {
-        offset
-            - cuts
-                .iter()
-                .map(|cut| cut.end.min(offset) - cut.start.min(offset))
-                .sum::<usize>()
-    };
-    let mut replacement = String::new();
-    let mut start = range.start;
-    for cut in &cuts {
-        for chunk in text.slice(start..cut.start).chunks() {
-            replacement.push_str(chunk);
-        }
-        start = cut.end;
-    }
-    Some(OutdentEdit {
-        range,
-        replacement,
-        selection: map_offset(selection.start)..map_offset(selection.end),
-    })
-}
-
-#[cfg(windows)]
-pub(super) fn normalize_pasted_line_endings(text: &str) -> Option<(String, usize)> {
-    let bytes = text.as_bytes();
-    let bare_cr = bytes
-        .iter()
-        .enumerate()
-        .filter(|&(index, byte)| *byte == b'\r' && bytes.get(index + 1) != Some(&b'\n'))
-        .count();
-
-    // DirectWrite treats standalone CR as a break inside an LF-indexed row.
-    // Canonicalize each break before layout, counting CRLF as one break.
-    (bare_cr > 0).then(|| (text.replace("\r\n", "\n").replace('\r', "\n"), bare_cr))
-}
 
 fn reference_key(identifier: &str) -> String {
     identifier

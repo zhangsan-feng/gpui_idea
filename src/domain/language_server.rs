@@ -100,6 +100,46 @@ pub(crate) struct ManagedVersion {
     pub(crate) version: String,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) enum DiagnosticSeverity {
+    #[default]
+    Error,
+    Warning,
+    Information,
+    Hint,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct DiagnosticRelatedInfo {
+    pub(crate) path: Option<std::path::PathBuf>,
+    pub(crate) line: u32,
+    pub(crate) character: u32,
+    pub(crate) message: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct DocumentDiagnostic {
+    pub(crate) start_line: u32,
+    pub(crate) start_character: u32,
+    pub(crate) end_line: u32,
+    pub(crate) end_character: u32,
+    pub(crate) severity: DiagnosticSeverity,
+    pub(crate) code: Option<String>,
+    pub(crate) source: Option<String>,
+    pub(crate) message: String,
+    pub(crate) related: Vec<DiagnosticRelatedInfo>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum DiagnosticUpdate {
+    Publish {
+        server_id: u64,
+        path: std::path::PathBuf,
+        diagnostics: Vec<DocumentDiagnostic>,
+    },
+    ClearServer(u64),
+}
+
 /// Status and inventory read together by a single render pass.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct LanguageServerDataContextSnapshot {

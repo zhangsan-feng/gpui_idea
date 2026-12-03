@@ -57,18 +57,6 @@ pub fn open_workspace(cx: &mut App) -> Result<()> {
         ..WindowOptions::default()
     };
     gpui_kit::open_window(options, cx, move |window, cx| {
-        cx.bind_keys([
-            gpui_kit::KeyBinding::new(
-                "ctrl-s",
-                super::main_window::SaveDocument,
-                Some("Workspace"),
-            ),
-            gpui_kit::KeyBinding::new(
-                "ctrl-alt-l",
-                super::main_window::content_area::editor::FormatCode,
-                Some("Workspace"),
-            ),
-        ]);
         let workspace = cx.new(|cx| super::main_window::Workspace::new(window, cx));
         let weak = workspace.downgrade();
         window.on_window_should_close(cx, move |_window, cx| {

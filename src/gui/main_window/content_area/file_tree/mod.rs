@@ -5,10 +5,27 @@ use crate::gui::main_window::Workspace;
 use crate::gui::main_window::ui::*;
 use gpui_kit::component::input::InputState;
 use std::{collections::HashSet, path::PathBuf};
+
+gpui_kit::actions!(file_tree, [CopyFileTreeEntries, PasteFileTreeEntries]);
+
+pub(crate) fn init(cx: &mut gpui_kit::App) {
+    cx.bind_keys([
+        #[cfg(target_os = "macos")]
+        gpui_kit::KeyBinding::new("cmd-c", CopyFileTreeEntries, Some("FileTree")),
+        #[cfg(not(target_os = "macos"))]
+        gpui_kit::KeyBinding::new("ctrl-c", CopyFileTreeEntries, Some("FileTree")),
+        #[cfg(target_os = "macos")]
+        gpui_kit::KeyBinding::new("cmd-v", PasteFileTreeEntries, Some("FileTree")),
+        #[cfg(not(target_os = "macos"))]
+        gpui_kit::KeyBinding::new("ctrl-v", PasteFileTreeEntries, Some("FileTree")),
+    ]);
+}
+
 pub(in crate::gui) struct State {
-    pub(in crate::gui) search_window: Option<gpui_kit::AnyWindowHandle>,
+    search_window: Option<crate::gui::code_search_window::SearchWindowHandle>,
     pub(in crate::gui) project_tree_scroll: UniformListScrollHandle,
     pub(in crate::gui) project_selection: HashSet<PathBuf>,
+    pub(in crate::gui) active_selection: Option<PathBuf>,
     pub(in crate::gui) project_tree_focus: gpui_kit::FocusHandle,
     pub(in crate::gui) project_batch_paths: Vec<PathBuf>,
     pub(in crate::gui) expanded_directories: HashSet<PathBuf>,
@@ -38,6 +55,7 @@ pub(in crate::gui) fn init_component_data(
         search_window: None,
         project_tree_scroll: UniformListScrollHandle::new(),
         project_selection: HashSet::new(),
+        active_selection: None,
         project_tree_focus: cx.focus_handle(),
         project_batch_paths: Vec::new(),
         expanded_directories: expanded,
@@ -101,7 +119,7 @@ pub(in crate::gui) enum FileTreeMenuAction {
 #[derive(Clone)]
 pub(crate) enum Event {
     Initialize,
-    OpenSearch,
+    OpenSearch(Option<String>),
     RevealFile(ProjectFile),
 }
 
@@ -167,8 +185,8 @@ impl FileTree {
                 Event::Initialize => {
                     self.initialize(window, cx);
                 }
-                Event::OpenSearch => {
-                    self.open_file_search(window, cx);
+                Event::OpenSearch(query) => {
+                    self.open_file_search(query, window, cx);
                 }
                 Event::RevealFile(file) => self.reveal_file(file, window, cx),
             }

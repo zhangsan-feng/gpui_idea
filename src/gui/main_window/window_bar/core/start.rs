@@ -3,8 +3,9 @@ impl WindowBar {
     pub(in crate::gui) fn initialize(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.state
             .layout_subscriptions
-            .push(cx.observe_window_activation(window, |this, window, _| {
+            .push(cx.observe_window_activation(window, |this, window, cx| {
                 if window.is_window_active() {
+                    this.refresh_recent_projects(cx);
                     this.send(crate::event_bus::gui_event::GuiEvent::BottomPanel(
                         crate::gui::main_window::content_area::bottom_panel::Event::RefreshGit,
                     ));
@@ -30,6 +31,7 @@ impl WindowBar {
         self.send(crate::event_bus::gui_event::GuiEvent::BottomPanel(
             crate::gui::main_window::content_area::bottom_panel::Event::Initialize,
         ));
+        self.refresh_recent_projects(cx);
         cx.spawn(async move |_, _| {
             if let Err(error) = crate::application::lifecycle::start_language_server().await {
                 tracing::warn!(%error,"workspace language server startup failed");

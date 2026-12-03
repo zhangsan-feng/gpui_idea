@@ -11,7 +11,13 @@ impl Editor {
     ) {
         let remap = |path: &Path| {
             path.strip_prefix(source)
-                .map(|suffix| destination.join(suffix))
+                .map(|suffix| {
+                    if suffix.as_os_str().is_empty() {
+                        destination.to_owned()
+                    } else {
+                        destination.join(suffix)
+                    }
+                })
                 .unwrap_or_else(|_| path.to_owned())
         };
         self.state

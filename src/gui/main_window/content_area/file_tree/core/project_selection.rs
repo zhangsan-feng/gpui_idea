@@ -27,11 +27,17 @@ impl FileTree {
         }
         if control {
             if !self.state.project_selection.remove(&path) {
-                self.state.project_selection.insert(path);
+                self.state.project_selection.insert(path.clone());
+                self.state.active_selection = Some(path);
+            } else if self.state.active_selection.as_ref() == Some(&path) {
+                self.state.active_selection = None;
             }
         } else if !self.state.project_selection.contains(&path) {
             self.state.project_selection.clear();
-            self.state.project_selection.insert(path);
+            self.state.project_selection.insert(path.clone());
+            self.state.active_selection = Some(path);
+        } else {
+            self.state.active_selection = Some(path);
         }
         self.state.project_tree_focus.focus(window, cx);
         crate::event_bus::EVENT_BUS
@@ -52,6 +58,7 @@ impl FileTree {
         }
         self.state.project_selection.clear();
         self.state.project_selection.insert(path.clone());
+        self.state.active_selection = Some(path.clone());
         if directory {
             self.toggle_directory(path, cx);
         } else if click_count == 2 {

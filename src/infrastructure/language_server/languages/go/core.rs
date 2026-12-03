@@ -13,7 +13,7 @@ pub(in crate::infrastructure::language_server) fn configuration(_section: &str) 
     // budget can expire during cold package loading and silently return no
     // candidates, even for import "fm". Let the client own cancellation and
     // the request timeout rather than returning partial, empty package lists.
-    json!({"completeUnimported": false, "usePlaceholders": false, "completionBudget": "0s"})
+    json!({"completeUnimported": false, "usePlaceholders": false, "completionBudget": "0s", "hoverKind": "FullDocumentation"})
 }
 pub(in crate::infrastructure::language_server) fn initialization_options(
     _root: &std::path::Path,

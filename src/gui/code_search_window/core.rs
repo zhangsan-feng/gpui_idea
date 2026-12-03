@@ -14,6 +14,14 @@ use std::{
 static NEXT_REQUEST: AtomicU64 = AtomicU64::new(1);
 
 impl CodeSearchWindow {
+    pub(super) fn set_query(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.input.update(cx, |input, cx| {
+            input.set_value(query.to_owned(), window, cx);
+            input.focus(window, cx);
+        });
+        self.search(cx);
+    }
+
     pub(super) fn search(&mut self, cx: &mut Context<Self>) {
         self.search_cancel.take();
         let request = NEXT_REQUEST.fetch_add(1, Ordering::Relaxed);

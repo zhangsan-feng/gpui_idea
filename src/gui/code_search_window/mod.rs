@@ -4,7 +4,7 @@ mod ui;
 
 use crate::domain::project::ContentMatch;
 use crate::gui::main_window::Workspace;
-pub(in crate::gui) use external::open;
+pub(in crate::gui) use external::{SearchWindowHandle, open};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
     AppContext as _, Context, Entity, IntoElement, Render, Subscription, WeakEntity, Window,
@@ -27,10 +27,16 @@ impl CodeSearchWindow {
     fn new(
         parent: WeakEntity<Workspace>,
         parent_window: gpui_kit::AnyWindowHandle,
+        query: Option<String>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder("输入要搜索的代码内容…"));
+        let has_query = query.is_some();
+        let input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("输入要搜索的代码内容…")
+                .default_value(query.unwrap_or_default())
+        });
         let subscriptions = vec![
             cx.subscribe_in(&input, window, |this, _, event, window, cx| match event {
                 InputEvent::Change => this.search(cx),
@@ -43,7 +49,7 @@ impl CodeSearchWindow {
             }),
         ];
         input.update(cx, |input, cx| input.focus(window, cx));
-        Self {
+        let mut this = Self {
             parent,
             parent_window,
             input,
@@ -54,7 +60,11 @@ impl CodeSearchWindow {
             truncated: false,
             error: None,
             _subscriptions: subscriptions,
+        };
+        if has_query {
+            this.search(cx);
         }
+        this
     }
 }
 

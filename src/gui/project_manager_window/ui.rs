@@ -49,6 +49,7 @@ impl ProjectManagerWindow {
         }
         {
             let history = DATA_CONTEXT.history.snapshot();
+            let missing_projects = DATA_CONTEXT.history.missing_projects();
             let projects: Vec<_> = history
                 .entries
                 .iter()
@@ -64,11 +65,48 @@ impl ProjectManagerWindow {
                 let path = project.path.clone();
                 let open_path = path.clone();
                 let remove_path = path.clone();
+                let missing =
+                    missing_projects.contains(&crate::domain::history::project_identity(&path));
                 let display_path = display_project_path(&path);
                 let name = path
                     .file_name()
                     .map(|name| name.to_string_lossy().into_owned())
                     .unwrap_or_else(|| display_path.clone());
+                let primary_action = if missing {
+                    Button::new(("delete-missing-project", index))
+                        .custom(
+                            ButtonCustomVariant::new(cx)
+                                .foreground(crate::component::appearance::foreground(0xdc2626))
+                                .hover(crate::component::appearance::background(0xfef2f2))
+                                .active(crate::component::appearance::background(0xfee2e2)),
+                        )
+                        .small()
+                        .w(px(72.))
+                        .h(px(30.))
+                        .rounded_md()
+                        .border_1()
+                        .border_color(crate::component::appearance::border(0xfecaca))
+                        .label("删除")
+                        .icon(IconName::Trash)
+                        .tooltip("路径不存在，点击移除此最近项目记录")
+                        .disabled(self.busy)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.forget_project(remove_path.clone(), cx)
+                        }))
+                } else {
+                    Button::new(("open-recent-project", index))
+                        .small()
+                        .w(px(72.))
+                        .h(px(30.))
+                        .rounded_md()
+                        .label("打开")
+                        .icon(IconName::FolderOpen)
+                        .disabled(self.busy)
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.open_project(open_path.clone(), window, cx)
+                        }))
+                };
+                let manage_remove_path = path.clone();
                 list = list.child(
                     h_flex()
                         .id(("recent-project-row", index))
@@ -96,8 +134,16 @@ impl ProjectManagerWindow {
                                 .size(px(40.))
                                 .flex_shrink_0()
                                 .rounded_lg()
-                                .bg(crate::component::appearance::background(0xeff6ff))
-                                .text_color(crate::component::appearance::foreground(0x3b82f6))
+                                .bg(crate::component::appearance::background(if missing {
+                                    0xf1f5f9
+                                } else {
+                                    0xeff6ff
+                                }))
+                                .text_color(crate::component::appearance::foreground(if missing {
+                                    0x94a3b8
+                                } else {
+                                    0x3b82f6
+                                }))
                                 .child(crate::gui::component::icon::sized(IconName::Folder, 20.)),
                         )
                         .child(
@@ -106,13 +152,45 @@ impl ProjectManagerWindow {
                                 .min_w_0()
                                 .gap_1()
                                 .child(
-                                    div()
-                                        .truncate()
-                                        .text_size(crate::gui::component::appearance::ui_text_size(
-                                            14.,
-                                        ))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .child(name),
+                                    h_flex()
+                                        .items_center()
+                                        .gap_2()
+                                        .min_w_0()
+                                        .child(
+                                            div()
+                                                .min_w_0()
+                                                .truncate()
+                                                .text_size(
+                                                    crate::gui::component::appearance::ui_text_size(
+                                                        14.,
+                                                    ),
+                                                )
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .child(name),
+                                        )
+                                        .when(missing, |row| {
+                                            row.child(
+                                                div()
+                                                    .flex_shrink_0()
+                                                    .px_2()
+                                                    .py_0p5()
+                                                    .rounded_md()
+                                                    .bg(crate::component::appearance::background(
+                                                        0xfef2f2,
+                                                    ))
+                                                    .text_size(
+                                                        crate::gui::component::appearance::ui_text_size(
+                                                            11.,
+                                                        ),
+                                                    )
+                                                    .text_color(
+                                                        crate::component::appearance::foreground(
+                                                            0xdc2626,
+                                                        ),
+                                                    )
+                                                    .child("路径不存在"),
+                                            )
+                                        }),
                                 )
                                 .child(
                                     div()
@@ -126,20 +204,8 @@ impl ProjectManagerWindow {
                                         .child(display_path),
                                 ),
                         )
-                        .child(
-                            Button::new(("open-recent-project", index))
-                                .small()
-                                .w(px(72.))
-                                .h(px(30.))
-                                .rounded_md()
-                                .label("打开")
-                                .icon(IconName::FolderOpen)
-                                .disabled(self.busy)
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    this.open_project(open_path.clone(), window, cx)
-                                })),
-                        )
-                        .when(self.mode == ProjectWindowKind::Manage, |row| {
+                        .child(primary_action)
+                        .when(self.mode == ProjectWindowKind::Manage && !missing, |row| {
                             row.child(
                                 Button::new(("forget-project", index))
                                     // Button registers hover itself during rendering.
@@ -161,7 +227,7 @@ impl ProjectManagerWindow {
                                     .tooltip("移除记录，保留项目文件")
                                     .disabled(self.busy)
                                     .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.forget_project(remove_path.clone(), cx)
+                                        this.forget_project(manage_remove_path.clone(), cx)
                                     })),
                             )
                         }),

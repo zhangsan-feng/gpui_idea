@@ -21,8 +21,10 @@
       "boolean": { "color": "#0033B3" },
       "function": { "color": "#00627A" },
       "preproc": { "color": "#00627A" },
-      "type": { "color": "#20242B" },
-      "constructor": { "color": "#20242B" },
+      "type": { "color": "#1D5ED7" },
+      "constructor": { "color": "#1D5ED7" },
+      "enum": { "color": "#1D5ED7" },
+      "variant": { "color": "#871094" },
       "property": { "color": "#871094" },
       "constant": { "color": "#871094" },
       "attribute": { "color": "#9E880D" },
@@ -37,6 +39,7 @@
       "text.literal": { "color": "#067D17" },
       "label": { "color": "#00627A" },
       "variable": { "color": "#20242B" },
+      "variable.special": { "color": "#806000" },
       "operator": { "color": "#20242B" },
       "punctuation": { "color": "#20242B" }
     }

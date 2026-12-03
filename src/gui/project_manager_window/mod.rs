@@ -76,9 +76,17 @@ impl ProjectManagerWindow {
             this.inspect_toolchain(window, cx);
         }
         this.start_subscribe(window, cx);
+        let check_availability = mode != ProjectWindowKind::Create;
         cx.spawn(async move |this, cx| {
-            let result = crate::application::lifecycle::run_application(async {
-                crate::application::APPLICATION.history.load().await
+            let result = crate::application::lifecycle::run_application(async move {
+                crate::application::APPLICATION.history.load().await?;
+                if check_availability {
+                    crate::application::APPLICATION
+                        .projects
+                        .refresh_recent_availability()
+                        .await?;
+                }
+                Ok::<(), anyhow::Error>(())
             })
             .await;
             let _ = this.update(cx, |this, cx| {

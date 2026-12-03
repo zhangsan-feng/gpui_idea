@@ -1,6 +1,5 @@
-use crate::application::{
-    editor::clipboard_text_with_normalized_breaks, lifecycle::run_application,
-};
+use crate::application::lifecycle::run_application;
+use anyhow::{Context as _, Result};
 use gpui_kit::{
     Div, Entity, Focusable as _, InteractiveElement as _,
     component::input::{EditorState, Paste},
@@ -11,7 +10,7 @@ thread_local! {
     static FORWARDING_NATIVE_PASTE: Cell<bool> = const { Cell::new(false) };
 }
 
-pub(super) fn capture(wrapper: Div, editor: &Entity<EditorState>) -> Div {
+pub(super) fn capture_paste(wrapper: Div, editor: &Entity<EditorState>) -> Div {
     let editor = editor.clone();
     wrapper.capture_action(move |_: &Paste, window, cx| {
         let state = editor.read(cx);
@@ -58,4 +57,19 @@ pub(super) fn capture(wrapper: Div, editor: &Entity<EditorState>) -> Div {
             .detach();
         });
     })
+}
+
+async fn clipboard_text_with_normalized_breaks() -> Result<Option<String>> {
+    tokio::task::spawn_blocking(|| {
+        let text = crate::infrastructure::clipboard::read_text()?;
+        let (normalized, bare_cr) = super::editing::normalize_pasted_line_endings(&text)?;
+        tracing::debug!(
+            bare_cr,
+            bytes = text.len(),
+            "normalizing pasted line endings"
+        );
+        Some(normalized)
+    })
+    .await
+    .context("读取编辑器剪贴板任务失败")
 }

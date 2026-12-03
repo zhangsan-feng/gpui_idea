@@ -40,7 +40,13 @@ impl DocumentService {
     }
 
     pub(super) fn release_clean_core(&self, path: &Path) -> bool {
-        DATA_CONTEXT.documents.release_clean(path)
+        let released = DATA_CONTEXT.documents.release_clean(path);
+        if released {
+            crate::event_bus::EVENT_BUS
+                .lsp_event
+                .close_document(path.to_owned());
+        }
+        released
     }
 
     pub(super) fn edit_core(&self, path: &Path, text: ropey::Rope, changed: bool) -> Result<()> {
@@ -93,7 +99,9 @@ impl DocumentService {
         if let Some(snapshot) = DATA_CONTEXT.documents.snapshot(&path) {
             let buffer = snapshot.text.clone();
             let initial_text = tokio::task::spawn_blocking(move || buffer.to_string()).await?;
-            crate::application::lifecycle::warm_language_server_document(snapshot.clone());
+            crate::event_bus::EVENT_BUS
+                .lsp_event
+                .open_document(snapshot.clone());
             return Ok(OpenedDocument {
                 snapshot,
                 initial_text,
@@ -101,7 +109,9 @@ impl DocumentService {
         }
         let loaded = INFRASTRUCTURE.filesystem.read_document(root, path).await?;
         let snapshot = DATA_CONTEXT.documents.insert(loaded.document);
-        crate::application::lifecycle::warm_language_server_document(snapshot.clone());
+        crate::event_bus::EVENT_BUS
+            .lsp_event
+            .open_document(snapshot.clone());
         Ok(OpenedDocument {
             snapshot,
             initial_text: loaded.initial_text,
@@ -153,6 +163,9 @@ impl DocumentService {
         if let Some(error) = error {
             bail!(error);
         }
+        crate::event_bus::EVENT_BUS
+            .lsp_event
+            .save_document(Arc::clone(&snapshot));
         // Local native events are excluded; update already loaded statistics here.
         if !DATA_CONTEXT.project.statistics().scanned_at.is_empty() {
             if let Err(error) = APPLICATION.project.statistics().await {

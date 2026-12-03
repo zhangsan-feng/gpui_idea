@@ -125,6 +125,10 @@ impl ProjectService {
             Some((&source, &destination)),
         )
         .await;
+        self.notify_lsp_tree_changes(
+            DATA_CONTEXT.project_root(),
+            &[source.as_path(), destination.as_path()],
+        );
         tracing::info!(destination = %destination.display(), "project entry moved");
         Ok(destination)
     }

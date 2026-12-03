@@ -1,4 +1,5 @@
 use super::*;
+use crate::application::editor::shortcuts::DuplicateLine;
 use gpui_kit::component::{
     input::{Copy, EditorState, Paste},
     menu::PopupMenu,
@@ -42,7 +43,7 @@ impl Editor {
                         "复制当前行",
                         IconName::Copy,
                         "Ctrl+D",
-                        Box::new(crate::component::code_editor::DuplicateLine),
+                        Box::new(DuplicateLine),
                         capabilities.is_editable(),
                     ));
             };
@@ -80,7 +81,7 @@ impl Editor {
                 "复制当前行",
                 IconName::Copy,
                 "Ctrl+D",
-                Box::new(crate::component::code_editor::DuplicateLine),
+                Box::new(DuplicateLine),
                 capabilities.is_editable(),
             ))
             .separator()

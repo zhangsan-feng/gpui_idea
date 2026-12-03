@@ -120,7 +120,7 @@ impl WindowBar {
                 "代码内容搜索 (Ctrl+Shift+R)",
                 0xb9bdc5,
                 true,
-                ToolbarAction::Search,
+                ToolbarAction::Search(None),
                 cx,
             ))
             .child(self.settings_menu(cx))
