@@ -5,8 +5,8 @@ pub(crate) fn open<V: Render>(
     options: ToolWindowOptions,
     parent: &Window,
     cx: &mut App,
-    build: impl FnOnce(&mut Window, &mut App) -> Entity<V>,
-) -> anyhow::Result<(AnyWindowHandle, Entity<V>)> {
+    build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
+) -> Task<anyhow::Result<(AnyWindowHandle, Entity<V>)>> {
     let with_title = |dimensions: Size<Pixels>| {
         size(
             dimensions.width,

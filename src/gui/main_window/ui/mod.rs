@@ -107,7 +107,7 @@ impl Workspace {
                     .min_w_0()
                     .min_h_0()
                     .h_full()
-                    .child(self.render_bottom_area(cx)),
+                    .child(self.render_workspace_columns(cx)),
             )
             .child(
                 AnyView::from(self.right_sidebar.clone()).cached(
@@ -117,6 +117,34 @@ impl Workspace {
                         .flex_shrink_0(),
                 ),
             )
+    }
+
+    fn render_workspace_columns(&self, cx: &mut Context<Workspace>) -> AnyElement {
+        let temporary_files = self
+            .right_sidebar
+            .read(cx)
+            .temporary_files_panel()
+            .map(|(panel, resize)| (panel.clone(), resize.clone()));
+        let main = self.render_bottom_area(cx);
+        let Some((panel, resize)) = temporary_files else {
+            return main;
+        };
+        h_resizable("workspace-temporary-files")
+            .with_state(&resize)
+            .child(
+                resizable_panel()
+                    .size_range(px(120.)..Pixels::MAX)
+                    .child(main),
+            )
+            .child(
+                resizable_panel()
+                    .size(px(260.))
+                    .size_range(px(180.)..px(600.))
+                    .fixed()
+                    .flex_none()
+                    .child(panel),
+            )
+            .into_any_element()
     }
 
     pub(in crate::gui) fn render_workbench(&self, cx: &mut Context<Workspace>) -> AnyElement {

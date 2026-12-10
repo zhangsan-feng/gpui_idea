@@ -1,5 +1,5 @@
 use super::CodeSearchWindow;
-use gpui_kit::component::{ActiveTheme as _, h_flex, input::Input, v_flex};
+use gpui_kit::component::{ActiveTheme as _, h_flex, input::Input, scroll::Scrollbar, v_flex};
 use gpui_kit::*;
 
 impl CodeSearchWindow {
@@ -31,9 +31,11 @@ impl CodeSearchWindow {
         };
         let mut results = v_flex()
             .id("code-search-results")
-            .flex_1()
-            .min_h_0()
+            .size_full()
+            .min_w_0()
             .overflow_y_scroll()
+            .track_scroll(&self.results_scroll)
+            .pr(Scrollbar::width() + px(4.))
             .gap_1();
         for (index, result) in self.results.iter().enumerate() {
             let result = result.clone();
@@ -102,7 +104,10 @@ impl CodeSearchWindow {
                             })
                             .child(status),
                     )
-                    .child(results),
+                    .child(crate::gui::component::scroll::vertical_scroll_view(
+                        &self.results_scroll,
+                        results,
+                    )),
             )
     }
 }

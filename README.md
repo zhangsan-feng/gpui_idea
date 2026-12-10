@@ -12,7 +12,7 @@ markdown 预览
 代码跳转/ 提示 / 使用 LSP server 
 ```
 ## 界面预览
-![b712-645d7dcd950f.png](image_example/b712-645d7dcd950f.png)
+![b0c92ac8f928.png](image_example/b0c92ac8f928.png)
 ![104135.png](image_example/104135.png)
 ![100510.png](image_example/100510.png)
 ![161002.png](image_example/161002.png)

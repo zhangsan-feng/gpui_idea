@@ -122,6 +122,7 @@ impl ProjectManagerWindow {
         }
         self.busy = true;
         self.error = None;
+        self.status = None;
         cx.notify();
         cx.spawn(async move |this, cx| {
             let result =
@@ -129,7 +130,7 @@ impl ProjectManagerWindow {
             let _ = this.update(cx, |this, cx| {
                 this.busy = false;
                 match result {
-                    Ok(()) => this.status = Some("已移除最近项目记录".into()),
+                    Ok(()) => this.status = Some("已移除项目记录和本地数据".into()),
                     Err(error) => this.error = Some(format!("{error:#}")),
                 }
                 cx.notify();

@@ -1,8 +1,18 @@
 use super::{FileBlockEdit, FileMetadata, FileSystem, LineEdit, core};
-use anyhow::Result;
-use std::{path::PathBuf, sync::Arc};
+use anyhow::{Context, Result};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 impl FileSystem {
+    pub(crate) async fn create_temporary_file(&self, directory: PathBuf) -> Result<PathBuf> {
+        core::run("create_temporary_file", directory.clone(), move || {
+            core::create_temporary_file(&directory)
+        })
+        .await
+    }
+
     pub(crate) async fn resolve_directory(
         &self,
         root: PathBuf,
@@ -70,6 +80,12 @@ impl FileSystem {
             core::reveal_entry(&root, &relative)
         })
         .await
+    }
+
+    pub(crate) async fn ensure_directory(&self, directory: &Path) -> Result<()> {
+        tokio::fs::create_dir_all(directory)
+            .await
+            .with_context(|| format!("无法创建目录 {}", directory.display()))
     }
     pub fn prepare_run_command(
         &self,

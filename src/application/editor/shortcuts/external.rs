@@ -3,8 +3,8 @@ use super::{
     SelectNextOccurrence, ShowCodeCompletions, editing,
 };
 use gpui_kit::{
-    App, AppContext as _, Div, Entity, InteractiveElement as _, KeyBinding, Keystroke, Modifiers,
-    MouseButton,
+    App, AppContext as _, Div, Entity, Focusable as _, InteractiveElement as _, KeyBinding,
+    Keystroke, Modifiers, MouseButton,
     component::input::{Cut, EditorState, Escape, Outdent, OutdentInline},
 };
 
@@ -12,7 +12,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
     let editor = Some("Input && mode == editor");
     cx.bind_keys([
         KeyBinding::new("ctrl-d", DuplicateLine, editor),
-        KeyBinding::new("ctrl-space", ShowCodeCompletions, editor),
+        KeyBinding::new("alt-enter", ShowCodeCompletions, editor),
         KeyBinding::new("alt-j", SelectNextOccurrence, editor),
         KeyBinding::new("ctrl-s", SaveDocument, Some("Workspace")),
         KeyBinding::new("ctrl-alt-l", FormatCode, Some("Workspace")),
@@ -75,24 +75,39 @@ pub(crate) fn capture(wrapper: Div, editor: &Entity<EditorState>, cx: &App) -> D
             escape_occurrences.update(cx, |state, _| state.matches = None);
         })
         .capture_action(move |_: &OutdentInline, window, cx| {
+            if !outdent_inline.read(cx).focus_handle(cx).is_focused(window) {
+                return;
+            }
             if outdent_inline.update(cx, |state, cx| editing::outdent(state, window, cx)) {
                 cx.stop_propagation();
             }
         })
         .capture_action(move |_: &Outdent, window, cx| {
+            if !outdent.read(cx).focus_handle(cx).is_focused(window) {
+                return;
+            }
             if outdent.update(cx, |state, cx| editing::outdent(state, window, cx)) {
                 cx.stop_propagation();
             }
         })
-        .capture_action(move |_: &Cut, _, cx| {
+        .capture_action(move |_: &Cut, window, cx| {
+            if !cut.read(cx).focus_handle(cx).is_focused(window) {
+                return;
+            }
             // Let the component perform the cut and record undo.
             cut.update(cx, editing::select_line_for_cut);
         })
         .capture_action(move |_: &DuplicateLine, window, cx| {
+            if !duplicate.read(cx).focus_handle(cx).is_focused(window) {
+                return;
+            }
             duplicate.update(cx, |state, cx| editing::duplicate_line(state, window, cx));
             cx.stop_propagation();
         })
-        .capture_action(move |_: &SelectNextOccurrence, _, cx| {
+        .capture_action(move |_: &SelectNextOccurrence, window, cx| {
+            if !select.read(cx).focus_handle(cx).is_focused(window) {
+                return;
+            }
             occurrences.update(cx, |occurrences, cx| {
                 select.update(cx, |editor, cx| occurrences.select_next(editor, cx));
             });

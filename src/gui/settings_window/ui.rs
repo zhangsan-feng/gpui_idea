@@ -8,6 +8,7 @@ use gpui_kit::{
         checkbox::Checkbox,
         h_flex,
         input::{Input, Textarea},
+        scroll::Scrollbar,
         v_flex,
     },
     prelude::*,
@@ -83,13 +84,16 @@ impl SettingsWindow {
                     .p_3()
                     .child(Input::new(&self.search).prefix(settings_icon(IconName::Search, 14.))),
             )
-            .child(
+            .child(crate::gui::component::scroll::vertical_scroll_view(
+                &self.sidebar_scroll,
                 v_flex()
                     .id("settings-category-list")
-                    .flex_1()
-                    .min_h_0()
+                    .size_full()
+                    .min_w_0()
                     .overflow_y_scroll()
-                    .px_2()
+                    .track_scroll(&self.sidebar_scroll)
+                    .pl_2()
+                    .pr(px(8.) + Scrollbar::width())
                     .pb_3()
                     .gap_1()
                     .when(matches_appearance, |list| {
@@ -97,6 +101,7 @@ impl SettingsWindow {
                             h_flex()
                                 .id("appearance-settings-category")
                                 .h(px(36.))
+                                .flex_shrink_0()
                                 .items_center()
                                 .gap_2()
                                 .px_3()
@@ -124,6 +129,7 @@ impl SettingsWindow {
                             h_flex()
                                 .id("font-settings-category")
                                 .h(px(36.))
+                                .flex_shrink_0()
                                 .items_center()
                                 .gap_2()
                                 .px_3()
@@ -150,6 +156,7 @@ impl SettingsWindow {
                             h_flex()
                                 .id("general-settings-category")
                                 .h(px(36.))
+                                .flex_shrink_0()
                                 .items_center()
                                 .gap_2()
                                 .px_3()
@@ -179,6 +186,7 @@ impl SettingsWindow {
                             h_flex()
                                 .id("editor-settings-category")
                                 .h(px(36.))
+                                .flex_shrink_0()
                                 .items_center()
                                 .gap_2()
                                 .px_3()
@@ -208,6 +216,7 @@ impl SettingsWindow {
                             h_flex()
                                 .id("lsp-settings-category")
                                 .h(px(36.))
+                                .flex_shrink_0()
                                 .items_center()
                                 .px_3()
                                 .font_weight(FontWeight::SEMIBOLD)
@@ -237,6 +246,7 @@ impl SettingsWindow {
                             h_flex()
                                 .id("system-settings-category")
                                 .h(px(36.))
+                                .flex_shrink_0()
                                 .items_center()
                                 .gap_2()
                                 .px_3()
@@ -282,7 +292,7 @@ impl SettingsWindow {
                             )
                         },
                     ),
-            )
+            ))
     }
 
     fn content(&self, cx: &mut Context<Self>) -> Div {
@@ -293,23 +303,31 @@ impl SettingsWindow {
             .min_h_0()
             .child(crate::gui::component::panel::settings_header("常规配置"))
             .child(
-                v_flex()
-                    .flex_1()
-                    .min_h_0()
+                div()
+                    .h(px(1.))
                     .mx_4()
-                    .mb_4()
-                    .pt_5()
-                    .gap_3()
-                    .border_t_1()
-                    .border_color(crate::component::appearance::border(BORDER))
+                    .flex_shrink_0()
+                    .bg(crate::component::appearance::border(BORDER)),
+            )
+            .child(crate::gui::component::scroll::vertical_scroll_view(
+                &self.general_scroll,
+                v_flex()
                     .id("general-settings-content")
+                    .size_full()
+                    .min_w_0()
                     .overflow_y_scroll()
+                    .track_scroll(&self.general_scroll)
+                    .pt_5()
+                    .pb_4()
+                    .pl_4()
+                    .pr(px(16.) + Scrollbar::width())
+                    .gap_3()
                     .when(self.matches_search(cx), |content| {
                         content
                             .child(self.directory_filter_settings())
                             .child(self.proxy_settings(cx))
                     }),
-            )
+            ))
     }
 
     fn directory_filter_settings(&self) -> Div {
@@ -324,7 +342,7 @@ impl SettingsWindow {
                 .disabled(self.saving || self.system_busy || self.themes.busy()))
             .child(div().text_size(crate::gui::component::appearance::ui_text_size(12.))
                 .text_color(crate::component::appearance::foreground(MUTED))
-                .child("每行填写一个目录名称，也支持 ; 分隔；匹配项目内任意层级。不支持路径和通配符，留空清除自定义规则。"))
+                .child("多个目录名称使用 ; 分隔；匹配项目内任意层级。不支持路径和通配符，留空清除自定义规则。"))
             .child(div().text_size(crate::gui::component::appearance::ui_text_size(12.))
                 .text_color(crate::component::appearance::foreground(MUTED))
                 .child("点击“应用”后立即生效，并刷新文件树及已加载的统计；不会隐藏文件树中的目录。"))

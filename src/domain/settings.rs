@@ -49,6 +49,8 @@ pub(crate) struct GeneralSettings {
     pub(crate) auto_format: bool,
     pub(crate) soft_wrap: bool,
     pub(crate) lsp_proxy: ProxySettings,
+    /// Zero disables automatic update checks.
+    pub(crate) lsp_update_interval_days: u16,
     #[serde(default = "default_ignored_directories")]
     pub(crate) ignored_directories: Vec<String>,
 }
@@ -60,6 +62,7 @@ impl Default for GeneralSettings {
             auto_format: false,
             soft_wrap: false,
             lsp_proxy: Default::default(),
+            lsp_update_interval_days: 7,
             ignored_directories: default_ignored_directories(),
         }
     }

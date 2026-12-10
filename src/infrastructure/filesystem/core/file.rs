@@ -4,8 +4,21 @@ use anyhow::{Context, Result, bail};
 use std::{
     fs::{self, OpenOptions},
     io::{Read, Write},
-    path::Path,
+    path::{Path, PathBuf},
 };
+
+pub(in crate::infrastructure::filesystem) fn create_temporary_file(
+    directory: &Path,
+) -> Result<PathBuf> {
+    fs::create_dir_all(directory).context("无法创建临时文件目录")?;
+    let file = tempfile::Builder::new()
+        .prefix("temp-")
+        .suffix(".txt")
+        .tempfile_in(directory)
+        .context("无法创建临时文件")?;
+    let (_, path) = file.keep().context("无法保留临时文件")?;
+    Ok(path)
+}
 
 pub(in crate::infrastructure::filesystem) fn metadata(
     root: &Path,

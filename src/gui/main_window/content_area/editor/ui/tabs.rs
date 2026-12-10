@@ -12,13 +12,7 @@ impl Editor {
         selected: &ProjectFile,
         cx: &mut Context<Editor>,
     ) -> Div {
-        let document = self.document_for(selected);
-        let dirty = document.as_ref().is_some_and(|doc| doc.dirty());
-        let image =
-            crate::domain::image_preview::PreviewImageFormat::for_path(selected.relative_path())
-                .is_some();
         let scroll = self.tab_scroll(side);
-        let save_file = selected.clone();
         h_flex()
             .h(px(TAB_HEIGHT + TAB_SCROLLBAR_HEIGHT + 1.))
             .min_w_0()
@@ -82,32 +76,6 @@ impl Editor {
                 self.state.split.is_none() && self.markdown_mode(selected).is_some(),
                 |tabs| tabs.child(self.markdown_toolbar(selected, false, cx)),
             )
-            .when(!image, |tabs| {
-                tabs.child(
-                    div()
-                        .id("save-document")
-                        .w(px(36.))
-                        .h(px(TAB_HEIGHT))
-                        .mt(px(TAB_SCROLLBAR_HEIGHT))
-                        .flex_shrink_0()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded_sm()
-                        .hover(|style| style.bg(crate::component::appearance::background(0xe8eaf0)))
-                        .tooltip(|window, cx| {
-                            Tooltip::new("保存当前文件 (Ctrl+S)").build(window, cx)
-                        })
-                        .child(icon(
-                            IconName::Save,
-                            16.,
-                            if dirty { ACCENT } else { MUTED },
-                        ))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.save_file(save_file.clone(), false, cx)
-                        })),
-                )
-            })
     }
 
     fn editor_tab(&self, file: &ProjectFile, active: bool, cx: &mut Context<Editor>) -> AnyElement {
@@ -117,12 +85,10 @@ impl Editor {
         } else {
             TAB_TEXT
         };
-        let indicator_color = if self.state.selected_file != *file {
-            BORDER
-        } else if external_source {
-            SOURCE_TAB_TEXT
+        let indicator_color = if self.state.selected_file == *file {
+            ACCENT
         } else {
-            TAB_INDICATOR
+            BORDER
         };
         let document = DATA_CONTEXT
             .documents
@@ -192,7 +158,7 @@ impl Editor {
                     .when(!active, |button| button.invisible().group_hover(group_id, |style| style.visible()))
                     .hover(|style| style.bg(crate::component::appearance::background(0xeaeaf0)))
                     .tooltip(|window, cx| Tooltip::new("关闭文件").build(window, cx))
-                    .child(icon(IconName::X, 12., TAB_INDICATOR))
+                    .child(icon(IconName::X, 12., TAB_CLOSE_ICON))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(cx.listener(move |this, _, window, cx| {
                         cx.stop_propagation();

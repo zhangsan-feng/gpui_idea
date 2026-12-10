@@ -5,6 +5,7 @@ mod external;
 mod git;
 mod history;
 mod language_server;
+pub(crate) use language_server::CompletionResolver;
 pub mod logging;
 pub(crate) mod paths;
 mod process_environment;

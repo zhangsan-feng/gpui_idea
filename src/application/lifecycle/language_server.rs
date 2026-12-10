@@ -233,8 +233,13 @@ pub(super) async fn start() -> anyhow::Result<()> {
         }
     });
     tracing::info!(root = %DATA_CONTEXT.project_root().display(), "Prestarting workspace language server");
+    let update_interval_days = DATA_CONTEXT
+        .settings
+        .snapshot()
+        .general
+        .lsp_update_interval_days;
     INFRASTRUCTURE
         .language_servers
-        .start_workspace(DATA_CONTEXT.project_root().to_owned())
+        .start_workspace(DATA_CONTEXT.project_root().to_owned(), update_interval_days)
         .await
 }

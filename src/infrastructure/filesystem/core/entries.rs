@@ -6,10 +6,7 @@ use std::{
     process::Command,
 };
 
-pub(in crate::infrastructure::filesystem) fn remove_entry(
-    root: &Path,
-    relative: &Path,
-) -> Result<()> {
+pub(in crate::infrastructure) fn remove_entry(root: &Path, relative: &Path) -> Result<()> {
     // resolve rejects the project root, root escapes and links before recursive deletion.
     let path = resolve(root, relative, false)?;
     let is_directory = fs::metadata(&path)?.is_dir();

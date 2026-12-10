@@ -1,6 +1,5 @@
 use lsp_types::{
-    CompletionItem, CompletionItemKind, CompletionResponse, CompletionTextEdit, Position, Range,
-    TextEdit,
+    CompletionItem, CompletionItemKind, CompletionTextEdit, Position, Range, TextEdit,
 };
 use ropey::{LineType, Rope};
 use std::collections::BTreeMap;
@@ -21,10 +20,14 @@ fn position(text: &Rope, offset: usize) -> Position {
     Position::new(line as u32, character as u32)
 }
 
-pub(super) fn collect(text: &Rope, offset: usize, language: &str) -> CompletionResponse {
+pub(super) fn collect(
+    text: &Rope,
+    offset: usize,
+    language: &str,
+) -> Vec<super::CompletionCandidate> {
     let started = std::time::Instant::now();
     if offset > text.len() || !text.is_char_boundary(offset) {
-        return CompletionResponse::Array(vec![]);
+        return Vec::new();
     }
     let prefix_len: usize = text
         .chars_at(offset)
@@ -34,7 +37,7 @@ pub(super) fn collect(text: &Rope, offset: usize, language: &str) -> CompletionR
         .map(char::len_utf8)
         .sum();
     if prefix_len > 128 {
-        return CompletionResponse::Array(vec![]);
+        return Vec::new();
     }
     let start = offset - prefix_len;
     let prefix = text.slice(start..offset).to_string();
@@ -45,7 +48,7 @@ pub(super) fn collect(text: &Rope, offset: usize, language: &str) -> CompletionR
         .map(char::len_utf8)
         .sum();
     if suffix_len > 128 {
-        return CompletionResponse::Array(vec![]);
+        return Vec::new();
     }
     let end = offset + suffix_len;
     let replacement = Range::new(position(text, start), position(text, end));
@@ -111,16 +114,19 @@ pub(super) fn collect(text: &Rope, offset: usize, language: &str) -> CompletionR
     let items: Vec<_> = candidates
         .into_iter()
         .take(MAX_ITEMS)
-        .map(|(label, (kind, detail))| CompletionItem {
-            text_edit: Some(CompletionTextEdit::Edit(TextEdit {
-                range: replacement,
-                new_text: label.clone(),
-            })),
-            label,
-            filter_text: Some(prefix.clone()),
-            kind: Some(kind),
-            detail: Some(detail.into()),
-            ..Default::default()
+        .map(|(label, (kind, detail))| super::CompletionCandidate {
+            item: CompletionItem {
+                text_edit: Some(CompletionTextEdit::Edit(TextEdit {
+                    range: replacement,
+                    new_text: label.clone(),
+                })),
+                label,
+                filter_text: Some(prefix.clone()),
+                kind: Some(kind),
+                detail: Some(detail.into()),
+                ..Default::default()
+            },
+            resolution: None,
         })
         .collect();
     tracing::debug!(
@@ -129,5 +135,5 @@ pub(super) fn collect(text: &Rope, offset: usize, language: &str) -> CompletionR
         elapsed_us = started.elapsed().as_micros(),
         "local code completions collected"
     );
-    CompletionResponse::Array(items)
+    items
 }

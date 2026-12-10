@@ -1,6 +1,5 @@
 use super::*;
 use crate::domain::git::GitAction;
-use crate::gui::main_window::content_area::bottom_panel::BottomPanel;
 use gpui_kit::component::Disableable;
 use gpui_kit::component::menu::DropdownMenu;
 use gpui_kit::component::scroll::{Scrollbar, ScrollbarMode};
@@ -9,8 +8,11 @@ use gpui_kit::component::{
     resizable::{h_resizable, resizable_panel},
 };
 
-impl BottomPanel {
-    pub(super) fn render_git_panel(&self, cx: &mut Context<Self>) -> AnyElement {
+impl GitPanel {
+    pub(in crate::gui::main_window::content_area::git_panel) fn render_git_panel(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let snapshot = DATA_CONTEXT.project.git();
         let busy = self.state.git_busy || self.state.git_loading || self.state.git_details_loading;
         let unavailable = busy || !snapshot.is_repository;
@@ -56,9 +58,7 @@ impl BottomPanel {
                     .ghost()
                     .small()
                     .icon(IconName::X)
-                    .on_click(
-                        cx.listener(|this, _, _window, cx| this.toggle_tool(ToolWindow::Git, cx)),
-                    ),
+                    .on_click(cx.listener(|this, _, _, _| this.close())),
             );
         let changes = v_flex()
             .size_full()

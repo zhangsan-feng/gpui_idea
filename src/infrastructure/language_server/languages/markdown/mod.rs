@@ -1,3 +1,4 @@
+mod completion;
 mod core;
 
 use super::{Download, Language};
@@ -23,4 +24,5 @@ pub(super) const LANGUAGE: Language = Language {
     file_run: None,
     file_extensions: &["md", "markdown", "mdown", "mkd"],
     code_package: None,
+    completion: completion::SUPPORT,
 };

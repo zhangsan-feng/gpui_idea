@@ -1,6 +1,6 @@
 use super::{ProjectStore, core};
 use anyhow::Result;
-use std::{collections::HashSet, path::PathBuf};
+use std::{collections::HashSet, fs::File, path::PathBuf};
 impl ProjectStore {
     pub(crate) async fn directory_exists(&self, path: PathBuf) -> Result<bool> {
         Ok(tokio::task::spawn_blocking(move || core::directory_exists(&path)).await?)
@@ -28,5 +28,13 @@ impl ProjectStore {
     }
     pub(crate) async fn launch(&self, path: PathBuf) -> Result<()> {
         tokio::task::spawn_blocking(move || core::launch(&path)).await?
+    }
+
+    pub(crate) async fn try_workspace_lock(&self, path: PathBuf) -> Result<Option<File>> {
+        tokio::task::spawn_blocking(move || {
+            let root = core::validate(&path)?;
+            core::try_workspace_lock(&root)
+        })
+        .await?
     }
 }

@@ -1,6 +1,10 @@
+mod completion;
 mod core;
+mod json_tag;
 mod package;
 mod run;
+
+pub(in crate::infrastructure::language_server) use json_tag::completions as json_tag_completions;
 
 use super::Language;
 pub(super) const LANGUAGE: Language = Language {
@@ -22,4 +26,5 @@ pub(super) const LANGUAGE: Language = Language {
     file_run: Some(run::SUPPORT),
     file_extensions: &["go"],
     code_package: Some(package::SUPPORT),
+    completion: completion::SUPPORT,
 };

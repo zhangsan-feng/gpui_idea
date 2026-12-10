@@ -13,6 +13,9 @@ impl BottomPanel {
         window: &mut Window,
         cx: &mut Context<BottomPanel>,
     ) {
+        if self.state.run_configuration_window_opening {
+            return;
+        }
         if let Some(handle) = self.state.run_configuration_window {
             if handle
                 .update(cx, |_, window, _| window.activate_window())
@@ -23,7 +26,8 @@ impl BottomPanel {
         }
         let parent = self.workspace.clone();
         let parent_window = window.window_handle();
-        let result = crate::gui::external::open_tool_window(
+        self.state.run_configuration_window_opening = true;
+        let opening = crate::gui::external::open_tool_window(
             "运行配置",
             gpui_kit::size(gpui_kit::px(840.), gpui_kit::px(520.)),
             window,
@@ -39,14 +43,21 @@ impl BottomPanel {
                 })
             },
         );
-        match result {
-            Ok((window, _)) => self.state.run_configuration_window = Some(window),
-            Err(error) => self.send(crate::event_bus::gui_event::GuiEvent::BottomSidebar(
-                crate::gui::main_window::bottom_sidebar::Event::Notice(Some(format!(
-                    "无法打开运行配置窗口：{error:#}"
-                ))),
-            )),
-        }
+        cx.spawn(async move |this, cx| {
+            let result = opening.await;
+            let _ = this.update(cx, |this, _| {
+                this.state.run_configuration_window_opening = false;
+                match result {
+                    Ok((window, _)) => this.state.run_configuration_window = Some(window),
+                    Err(error) => this.send(crate::event_bus::gui_event::GuiEvent::BottomSidebar(
+                        crate::gui::main_window::bottom_sidebar::Event::Notice(Some(format!(
+                            "无法打开运行配置窗口：{error:#}"
+                        ))),
+                    )),
+                }
+            });
+        })
+        .detach();
     }
 
     pub(in crate::gui) fn sync_run_configuration(

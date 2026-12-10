@@ -1,3 +1,4 @@
+mod completion;
 mod core;
 mod package;
 mod run;
@@ -27,4 +28,5 @@ pub(super) const LANGUAGE: Language = Language {
     file_run: Some(run::SUPPORT),
     file_extensions: &["py", "pyw", "pyi"],
     code_package: Some(package::SUPPORT),
+    completion: completion::SUPPORT,
 };

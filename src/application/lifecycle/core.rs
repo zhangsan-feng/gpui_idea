@@ -5,6 +5,7 @@ use crate::{
     infrastructure::INFRASTRUCTURE,
 };
 use anyhow::{Context as _, Result};
+use std::fs::File;
 
 pub(super) fn initialize() -> Result<()> {
     INFRASTRUCTURE.initialize()?;
@@ -13,7 +14,7 @@ pub(super) fn initialize() -> Result<()> {
     Ok(())
 }
 
-pub(super) async fn prepare_startup() -> Result<()> {
+pub(super) async fn prepare_startup() -> Result<Option<File>> {
     APPLICATION.settings.load().await?;
     let mut arguments = std::env::args_os().skip(1).collect::<Vec<_>>().into_iter();
     let mut requested = None;
@@ -47,25 +48,50 @@ pub(super) async fn prepare_startup() -> Result<()> {
             notice,
             initial_file: Some(path),
         })?;
-        return Ok(());
+        return Ok(None);
     }
     let restored = if let Some(root) = &requested {
         APPLICATION.history.restore_project(root.clone()).await
     } else {
         APPLICATION.history.restore_session().await
     };
-    let (session, notice) = match restored {
+    let (mut session, mut notice) = match restored {
         Ok(session) => (session, None),
         Err(error) => {
             tracing::error!(error = %error, "workspace session restore failed; opening empty workspace");
             (None, Some(format!("无法恢复上次工作区：{error:#}")))
         }
     };
-    let root = session
+    let explicitly_requested = requested.is_some();
+    let mut root = session
         .as_ref()
         .map(|session| session.project_root.clone())
         .or(requested)
         .unwrap_or_default();
+    let workspace_lock = if root.as_os_str().is_empty() {
+        None
+    } else {
+        match INFRASTRUCTURE
+            .projects
+            .try_workspace_lock(root.clone())
+            .await
+        {
+            Ok(Some(lock)) => Some(lock),
+            result => {
+                let error = result
+                    .err()
+                    .unwrap_or_else(|| anyhow::anyhow!("项目已在其他工作区打开"));
+                tracing::warn!(path = %root.display(), error = %format!("{error:#}"), "project workspace lock unavailable");
+                if explicitly_requested {
+                    return Err(error);
+                }
+                root.clear();
+                session = None;
+                notice = Some(format!("无法恢复上次工作区：{error:#}"));
+                None
+            }
+        }
+    };
     let initial_file = if root.as_os_str().is_empty() {
         None
     } else {
@@ -91,7 +117,7 @@ pub(super) async fn prepare_startup() -> Result<()> {
     })?;
     if !DATA_CONTEXT.has_project() {
         tracing::info!("empty workspace initialized; project services not started");
-        return Ok(());
+        return Ok(None);
     }
     if let Err(error) = APPLICATION.project.initialize_run_configuration().await {
         tracing::warn!(error = %format!("{error:#}"), "initial project run configuration unavailable");
@@ -105,5 +131,5 @@ pub(super) async fn prepare_startup() -> Result<()> {
     }
     tracing::info!(root = %root.display(), "shared workspace state initialized");
     APPLICATION.file_watch.start().await?;
-    Ok(())
+    Ok(workspace_lock)
 }

@@ -50,7 +50,7 @@ impl BottomPanel {
         match self.state.active_tool {
             ToolWindow::Run => self.render_run_panel(cx).into_any_element(),
             ToolWindow::Statistics => self.render_statistics_panel(cx),
-            ToolWindow::Git => self.render_git_panel(cx),
+            ToolWindow::Git => self.git_panel.clone().into_any_element(),
             ToolWindow::Terminal => self.render_terminal_panel(cx),
         }
     }

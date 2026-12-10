@@ -3,6 +3,7 @@ mod external;
 mod formatting;
 mod image_preview;
 mod location;
+mod temporary_files;
 use crate::domain::document::DocumentDataContextSnapshot;
 use std::sync::Arc;
 

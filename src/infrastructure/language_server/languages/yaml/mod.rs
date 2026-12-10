@@ -1,3 +1,4 @@
+mod completion;
 mod core;
 
 use super::Language;
@@ -25,4 +26,5 @@ pub(super) const LANGUAGE: Language = Language {
     file_run: None,
     file_extensions: &["yaml", "yml"],
     code_package: None,
+    completion: completion::SUPPORT,
 };

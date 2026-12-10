@@ -1,65 +1,39 @@
 mod core;
 mod external;
 mod ui;
+use super::git_panel::GitPanel;
 use crate::gui::main_window::Workspace;
 use crate::gui::main_window::ui::*;
-use gpui_kit::component::input::{InputState, TextareaState};
 use std::collections::HashMap;
 pub(in crate::gui) struct State {
     pub(in crate::gui) run_config_revision: u64,
 
     pub(in crate::gui) run_configuration_window: Option<AnyWindowHandle>,
+    run_configuration_window_opening: bool,
 
-    pub(super) git_message: Entity<TextareaState>,
-    pub(super) git_summary: Entity<InputState>,
-    pub(super) git_excluded: std::collections::HashSet<std::path::PathBuf>,
-    pub(super) git_input_subscriptions: Vec<Subscription>,
-    pub(super) git_busy: bool,
-    pub(super) git_create_window: Option<AnyWindowHandle>,
-    pub(super) git_feedback: Option<(bool, String)>,
-    pub(super) git_commit_result: Option<(bool, String)>,
-    pub(super) git_show_commit_result: bool,
-    pub(super) git_commit_running: bool,
-    pub(super) git_result_is_push: bool,
-    pub(super) git_commit_result_scroll: UniformListScrollHandle,
-    pub(super) git_diff_key: String,
-    pub(super) git_diff_title: String,
-    pub(super) git_diff_loading: bool,
-    pub(super) git_diff_request: u64,
-    pub(super) git_columns: Entity<gpui_kit::component::ResizableState>,
-    pub(super) git_changes_scroll: ScrollHandle,
-    pub(super) git_diff_scroll: UniformListScrollHandle,
-    pub(super) git_history_selected: bool,
-    pub(super) git_history_scroll: UniformListScrollHandle,
-    pub(super) git_history_files_scroll: ScrollHandle,
-    pub(super) git_history_columns: Entity<gpui_kit::component::ResizableState>,
-    pub(in crate::gui) git_filter: Entity<InputState>,
-    pub(in crate::gui) git_filter_subscription: Option<Subscription>,
     pub(in crate::gui) terminal_tabs: Vec<TerminalTab>,
     pub(in crate::gui) active_terminal: usize,
     pub(in crate::gui) terminal_sequence: u64,
-    pub(in crate::gui) selected_git_commit: Option<String>,
-    pub(in crate::gui) git_details_loading: bool,
     pub(in crate::gui) run_views: HashMap<
         crate::domain::terminal::TerminalId,
         Entity<crate::gui::component::terminal::TerminalView>,
     >,
     pub(in crate::gui) statistics_loading: bool,
-    pub(in crate::gui) statistics_collapsed: std::collections::HashSet<std::path::PathBuf>,
     pub(in crate::gui) statistics_scroll: UniformListScrollHandle,
+    statistics_horizontal_scroll: ScrollHandle,
+    statistics_horizontal_overflow: bool,
     pub(in crate::gui) active_tool: ToolWindow,
     pub(in crate::gui) run_terminal: Entity<crate::gui::component::terminal::TerminalView>,
-    pub(in crate::gui) git_loading: bool,
 }
 
 pub(crate) struct BottomPanel {
     pub(in crate::gui) state: State,
+    git_panel: Entity<GitPanel>,
     workspace: gpui_kit::WeakEntity<Workspace>,
     subscription: Option<gpui_kit::Task<()>>,
 }
 
 pub(in crate::gui) fn init_component_data(
-    window: &mut Window,
     cx: &mut App,
     session: &Option<crate::domain::history::WorkspaceSession>,
 ) -> State {
@@ -67,36 +41,8 @@ pub(in crate::gui) fn init_component_data(
         run_config_revision: DATA_CONTEXT.project.run_configuration().request,
 
         run_configuration_window: None,
+        run_configuration_window_opening: false,
 
-        git_message: cx.new(|cx| {
-            TextareaState::new(window, cx)
-                .rows(4)
-                .placeholder("描述（可选）")
-        }),
-        git_summary: cx.new(|cx| InputState::new(window, cx).placeholder("摘要（必填）")),
-        git_excluded: std::collections::HashSet::new(),
-        git_input_subscriptions: Vec::new(),
-        git_busy: false,
-        git_create_window: None,
-        git_feedback: None,
-        git_commit_result: None,
-        git_show_commit_result: false,
-        git_commit_running: false,
-        git_result_is_push: false,
-        git_commit_result_scroll: UniformListScrollHandle::new(),
-        git_diff_key: String::new(),
-        git_diff_title: String::new(),
-        git_diff_loading: false,
-        git_diff_request: 0,
-        git_columns: cx.new(|_| gpui_kit::component::ResizableState::default()),
-        git_changes_scroll: ScrollHandle::new(),
-        git_diff_scroll: UniformListScrollHandle::new(),
-        git_history_selected: false,
-        git_history_scroll: UniformListScrollHandle::new(),
-        git_history_files_scroll: ScrollHandle::new(),
-        git_history_columns: cx.new(|_| gpui_kit::component::ResizableState::default()),
-        git_filter: cx.new(|cx| InputState::new(window, cx).placeholder("搜索提交、作者或哈希")),
-        git_filter_subscription: None,
         terminal_tabs: vec![TerminalTab {
             id: crate::domain::terminal::TerminalId::Shell,
             label: "Local".into(),
@@ -109,12 +55,11 @@ pub(in crate::gui) fn init_component_data(
         }],
         active_terminal: 0,
         terminal_sequence: 0,
-        selected_git_commit: None,
-        git_details_loading: false,
         run_views: HashMap::new(),
         statistics_loading: false,
-        statistics_collapsed: std::collections::HashSet::new(),
         statistics_scroll: UniformListScrollHandle::new(),
+        statistics_horizontal_scroll: ScrollHandle::new(),
+        statistics_horizontal_overflow: false,
         active_tool: session
             .as_ref()
             .map_or(ToolWindow::Run, |saved| saved.active_tool),
@@ -124,7 +69,6 @@ pub(in crate::gui) fn init_component_data(
                 cx,
             )
         }),
-        git_loading: false,
     }
 }
 
@@ -169,7 +113,8 @@ impl BottomPanel {
     ) -> Self {
         let session = DATA_CONTEXT.startup().session.clone();
         let mut this = Self {
-            state: init_component_data(window, cx, &session),
+            state: init_component_data(cx, &session),
+            git_panel: cx.new(|cx| GitPanel::new(workspace.clone(), window, cx)),
             workspace,
             subscription: None,
         };
@@ -197,6 +142,7 @@ impl BottomPanel {
                         } else {
                             this.sync_run_configuration(window, cx);
                             this.sync_run_views(cx);
+                            this.git_panel.update(cx, |_, cx| cx.notify());
                         }
                         cx.notify();
                     })
@@ -221,9 +167,11 @@ impl BottomPanel {
                 Event::ToggleTool(value) => {
                     self.toggle_tool(value, cx);
                 }
-                Event::GitAction(action) => self.git_action(action, window, cx),
+                Event::GitAction(action) => self.git_panel.update(cx, |git, cx| {
+                    git.git_action(action, window, cx);
+                }),
                 Event::RefreshGit => {
-                    self.refresh_git(cx);
+                    self.git_panel.update(cx, |git, cx| git.refresh_git(cx));
                 }
                 Event::OpenRunConfiguration => {
                     self.open_run_configuration(window, cx);

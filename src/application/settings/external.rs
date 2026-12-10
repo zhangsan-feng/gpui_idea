@@ -7,6 +7,10 @@ impl SettingsService {
         self.parse_ignored_directories_core(input)
     }
 
+    pub(crate) fn format_ignored_directories(&self, names: &[String]) -> String {
+        self.format_ignored_directories_core(names)
+    }
+
     pub(crate) async fn configure_file_associations(
         &self,
         input: String,

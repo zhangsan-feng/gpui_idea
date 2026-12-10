@@ -24,10 +24,19 @@ pub(in crate::infrastructure::language_server) fn node_server(
     let node_version = node_semver::Version::parse(
         compatible::runtime(&node, "--version")?.trim_start_matches('v'),
     )?;
+    let compatible = |directory: &Path| {
+        let supports_node = |package| {
+            package_manifest(directory, package)
+                .and_then(|manifest| compatible::supports_node(&manifest, &node_version))
+                .unwrap_or(false)
+        };
+        supports_node(package) && server.companion.is_none_or(|(name, _)| supports_node(name))
+    };
     let installed = update::ensure(
         server.key,
         package,
         context,
+        compatible,
         || {
             let version = match &context.requested_release {
                 Some(version) => version.clone(),
@@ -84,12 +93,7 @@ pub(in crate::infrastructure::language_server) fn node_server(
     )?;
     tracing::debug!(package, version = installed.version, path = %installed.path.display(), "Using managed LSP package");
     // Web servers share an installation but have distinct entry points.
-    let directory = installed
-        .path
-        .ancestors()
-        .find(|path| path.join("installed.json").is_file())
-        .context("Node 服务器缓存目录无效")?;
-    let (entry, version) = entry(directory, package, binary)?;
+    let (entry, version) = entry(&installed.directory, package, binary)?;
     let mut command = tokio::process::Command::new(&node);
     command.arg(entry).arg("--stdio");
     let paths = std::env::join_paths(
@@ -121,14 +125,12 @@ pub(in crate::infrastructure::language_server) fn npm_cli(
 }
 
 fn entry(directory: &Path, package: &str, binary: &str) -> Result<(std::path::PathBuf, String)> {
-    let package = directory.join("node_modules").join(package);
-    let manifest: serde_json::Value =
-        serde_json::from_slice(&fs::read(package.join("package.json"))?)?;
+    let manifest = package_manifest(directory, package)?;
     let entry = manifest["bin"]
         .as_str()
         .or_else(|| manifest["bin"][binary].as_str())
         .context("Node 语言服务器缺少入口")?;
-    let entry = package.join(entry);
+    let entry = directory.join("node_modules").join(package).join(entry);
     anyhow::ensure!(
         entry.is_file(),
         "Node 语言服务器入口不存在：{}",
@@ -138,4 +140,12 @@ fn entry(directory: &Path, package: &str, binary: &str) -> Result<(std::path::Pa
         entry,
         manifest["version"].as_str().unwrap_or("unknown").into(),
     ))
+}
+
+fn package_manifest(directory: &Path, package: &str) -> Result<serde_json::Value> {
+    let path = directory
+        .join("node_modules")
+        .join(package)
+        .join("package.json");
+    Ok(serde_json::from_slice(&fs::read(path)?)?)
 }

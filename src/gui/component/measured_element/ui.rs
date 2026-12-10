@@ -1,14 +1,6 @@
 use super::*;
 use gpui_kit::*;
 
-impl IntoElement for MeasuredElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for MeasuredElement {
     type RequestLayoutState = ();
     type PrepaintState = ();

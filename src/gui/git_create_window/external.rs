@@ -1,8 +1,8 @@
 use super::GitCreateWindow;
-use gpui_kit::{AnyWindowHandle, App, AppContext as _, Window, px, size};
+use gpui_kit::{AnyWindowHandle, App, AppContext as _, AsyncApp, Task, Window, px, size};
 
-pub(in crate::gui) fn open(window: &Window, cx: &mut App) -> anyhow::Result<AnyWindowHandle> {
-    let (handle, _) = crate::gui::external::open_tool_window(
+pub(in crate::gui) fn open(window: &Window, cx: &mut App) -> Task<anyhow::Result<AnyWindowHandle>> {
+    let opening = crate::gui::external::open_tool_window(
         "创建 Git 分支",
         size(px(560.), px(320.)),
         window,
@@ -15,6 +15,9 @@ pub(in crate::gui) fn open(window: &Window, cx: &mut App) -> anyhow::Result<AnyW
             });
             view
         },
-    )?;
-    Ok(handle)
+    );
+    cx.spawn(async move |_: &mut AsyncApp| {
+        let (handle, _) = opening.await?;
+        Ok(handle)
+    })
 }

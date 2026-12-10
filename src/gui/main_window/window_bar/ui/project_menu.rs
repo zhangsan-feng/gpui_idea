@@ -232,7 +232,7 @@ fn project_list(
                             )
                             .icon(IconName::Trash)
                             .label("删除")
-                            .tooltip("路径不存在，点击移除此最近项目记录")
+                            .tooltip("路径不存在，移除记录并清理本地数据")
                             .on_click(cx.listener(move |_, _, window, cx| {
                                 cx.stop_propagation();
                                 let _ = remove_view.update(cx, |this, cx| {

@@ -133,50 +133,45 @@ impl Editor {
 impl Editor {
     pub(in crate::gui) fn remove_files(
         &mut self,
-        source: &Path,
+        sources: &[PathBuf],
         window: &mut Window,
         cx: &mut Context<Editor>,
     ) {
+        let removed = |file: &ProjectFile| {
+            sources
+                .iter()
+                .any(|source| file.relative_path().starts_with(source))
+        };
+        let removed_paths: Vec<_> = sources
+            .iter()
+            .map(|source| DATA_CONTEXT.project_root().join(source))
+            .collect();
         self.state
             .markdown_extensions
-            .retain(|file, _| !file.relative_path().starts_with(source));
-        let selected_removed = self.state.selected_file.relative_path().starts_with(source);
+            .retain(|file, _| !removed(file));
+        let selected_removed = removed(&self.state.selected_file);
         let side = self.side_for(&self.state.selected_file);
-        self.state
-            .markdown_modes
-            .retain(|file, _| !file.relative_path().starts_with(source));
+        self.state.markdown_modes.retain(|file, _| !removed(file));
         for file in self.state.open_files.clone() {
-            if file.relative_path().starts_with(source) {
+            if removed(&file) {
                 self.release_image_tab(&file);
             }
         }
 
-        self.state
-            .open_files
-            .retain(|file| !file.relative_path().starts_with(source));
+        self.state.open_files.retain(|file| !removed(file));
         let was_split = self.state.split.is_some();
         self.repair_split(true);
-        self.state
-            .editors
-            .retain(|file, _| !file.relative_path().starts_with(source));
+        self.state.editors.retain(|file, _| !removed(file));
         self.state
             .editor_subscriptions
-            .retain(|file, _| !file.relative_path().starts_with(source));
-        self.state
-            .editor_revisions
-            .retain(|file, _| !file.relative_path().starts_with(source));
-        self.state
-            .editor_order
-            .retain(|file| !file.relative_path().starts_with(source));
-        self.state
-            .load_errors
-            .retain(|file, _| !file.relative_path().starts_with(source));
+            .retain(|file, _| !removed(file));
+        self.state.editor_revisions.retain(|file, _| !removed(file));
+        self.state.editor_order.retain(|file| !removed(file));
+        self.state.load_errors.retain(|file, _| !removed(file));
         self.state
             .pending_file_views
-            .retain(|path, _| !path.starts_with(DATA_CONTEXT.project_root().join(source)));
-        self.state
-            .navigation
-            .retain(|file| !file.relative_path().starts_with(source));
+            .retain(|path, _| !removed_paths.iter().any(|source| path.starts_with(source)));
+        self.state.navigation.retain(|file| !removed(file));
         self.state.navigation_index = self
             .state
             .navigation_index
@@ -185,7 +180,7 @@ impl Editor {
         if selected_removed {
             if let Some(file) = self
                 .selected_in(side)
-                .filter(|file| !file.relative_path().starts_with(source))
+                .filter(|file| !removed(file))
                 .or_else(|| self.state.open_files.first())
                 .cloned()
             {

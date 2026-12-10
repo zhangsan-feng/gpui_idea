@@ -42,6 +42,7 @@ impl SettingsWindow {
                             .selected(!self.themes.online)
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.themes.online = false;
+                                this.appearance_scroll.set_offset(point(px(0.), px(0.)));
                                 cx.notify();
                             })),
                     )
@@ -51,6 +52,7 @@ impl SettingsWindow {
                             .selected(self.themes.online)
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.themes.online = true;
+                                this.appearance_scroll.set_offset(point(px(0.), px(0.)));
                                 if !this.themes.loaded {
                                     this.search_themes(0, cx);
                                 }

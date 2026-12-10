@@ -29,6 +29,8 @@ impl CodeSearchWindow {
         let query = self.input.read(cx).value().to_string();
         self.loading = !query.is_empty();
         self.results.clear();
+        self.results_scroll
+            .set_offset(gpui_kit::point(gpui_kit::px(0.), gpui_kit::px(0.)));
         self.truncated = false;
         self.error = None;
         tracing::debug!(

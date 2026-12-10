@@ -42,10 +42,8 @@ pub(super) async fn open(path: PathBuf) -> Result<()> {
         }
     };
     let current = crate::data_context::DATA_CONTEXT.project_root();
-    if root
-        .to_string_lossy()
-        .trim_start_matches("\\\\?\\")
-        .eq_ignore_ascii_case(current.to_string_lossy().trim_start_matches("\\\\?\\"))
+    if crate::domain::history::project_identity(&root)
+        == crate::domain::history::project_identity(current)
     {
         bail!("项目已在当前工作区打开");
     }

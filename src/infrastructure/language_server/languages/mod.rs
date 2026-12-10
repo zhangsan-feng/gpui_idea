@@ -35,6 +35,19 @@ pub(super) struct Language {
     pub file_run: Option<FileRunSupport>,
     pub file_extensions: &'static [&'static str],
     pub code_package: Option<CodePackageSupport>,
+    pub completion: Option<CompletionSupport>,
+}
+
+pub(super) struct CompletionContext<'a> {
+    pub text: &'a str,
+    pub position: lsp_types::Position,
+    #[allow(dead_code)]
+    pub language: &'static str,
+}
+
+pub(super) struct CompletionSupport {
+    pub supplement: Option<fn(&CompletionContext<'_>, &mut Vec<lsp_types::CompletionItem>)>,
+    pub auto_trigger: Option<fn(&str) -> bool>,
 }
 
 pub(super) struct CodePackageSupport {
@@ -76,11 +89,14 @@ const MANAGED: &[Language] = &[
     yaml::LANGUAGE,
 ];
 
+mod completion;
 mod core;
 mod package;
 pub(super) use core::{
-    configuration, download_release, get, initialization_options, latest_release, managed, settings,
+    configuration, download_release, get, has_completion_supplement, initialization_options,
+    latest_release, managed, settings, should_auto_trigger_completion, supplement_completions,
 };
+pub(super) use go::json_tag_completions;
 
 pub(super) struct FileRunSupport {
     pub accepts_file: fn(&Path) -> bool,

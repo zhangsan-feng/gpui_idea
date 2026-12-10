@@ -10,7 +10,7 @@ pub(in crate::infrastructure::language_server) fn configuration(_section: &str) 
 pub(in crate::infrastructure::language_server) fn initialization_options(
     _root: &std::path::Path,
 ) -> Value {
-    json!({"settings": {"java": configuration("")}})
+    json!({"settings": {"java": configuration("")}, "extendedClientCapabilities": {"resolveAdditionalTextEditsSupport": true}})
 }
 
 pub(in crate::infrastructure::language_server) fn prepare(

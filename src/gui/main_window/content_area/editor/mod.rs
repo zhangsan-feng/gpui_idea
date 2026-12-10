@@ -192,7 +192,7 @@ pub(crate) enum Event {
     OpenDroppedFiles(gpui_kit::ExternalPaths),
     Restore,
     RemapFiles(std::path::PathBuf, std::path::PathBuf),
-    RemoveFiles(std::path::PathBuf),
+    RemoveFiles(Vec<PathBuf>),
 }
 
 impl Editor {
@@ -275,6 +275,12 @@ impl Editor {
                 }
                 Event::RemoveFiles(value) => {
                     self.remove_files(&value, window, cx);
+                    self.send(crate::event_bus::gui_event::GuiEvent::WindowBar(
+                        crate::gui::main_window::window_bar::Event::ScheduleSave,
+                    ));
+                    crate::event_bus::EVENT_BUS
+                        .refresh_gui
+                        .notify(&[crate::event_bus::refresh_gui::GuiComponent::BottomSidebar]);
                 }
             }
         }

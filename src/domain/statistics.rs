@@ -12,7 +12,7 @@ pub struct ExtensionStatistics {
     pub binary_files: u64,
 }
 impl ExtensionStatistics {
-    pub fn add(&mut self, bytes: u64, lines: u64, code: u64) {
+    pub fn add(&mut self, bytes: u64, lines: u64, code: u64, binary: bool) {
         if self.count == 0 {
             self.min_bytes = bytes;
             self.min_lines = lines;
@@ -21,6 +21,7 @@ impl ExtensionStatistics {
         self.bytes += bytes;
         self.lines += lines;
         self.code_lines += code;
+        self.binary_files += u64::from(binary);
         self.min_bytes = self.min_bytes.min(bytes);
         self.max_bytes = self.max_bytes.max(bytes);
         self.min_lines = self.min_lines.min(lines);
@@ -30,15 +31,19 @@ impl ExtensionStatistics {
 #[derive(Clone, Debug, Default)]
 pub struct DirectoryStatistics {
     /// A first-level folder relative to the project root.
+    #[allow(dead_code, reason = "Preserve the per-directory snapshot.")]
     pub path: std::path::PathBuf,
+    #[allow(dead_code, reason = "Preserve the per-directory snapshot.")]
     pub extensions: Vec<ExtensionStatistics>,
     /// Includes files in all descendant directories.
+    #[allow(dead_code, reason = "Preserve the per-directory snapshot.")]
     pub total: ExtensionStatistics,
 }
 
 #[derive(Clone, Default)]
 pub struct StatisticsDataContextSnapshot {
     pub directories: Vec<DirectoryStatistics>,
+    pub extensions: Vec<ExtensionStatistics>,
     pub total: ExtensionStatistics,
     pub skipped_files: u64,
     pub scanned_at: String,

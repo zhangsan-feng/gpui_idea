@@ -39,21 +39,11 @@ impl LanguageServers {
         self.inventory.subscribe()
     }
 
-    pub(crate) async fn start_workspace(&self, root: PathBuf) -> Result<()> {
-        if !self.updates_started.swap(true, Ordering::AcqRel) {
-            let root = root.clone();
-            let inventory = self.inventory.clone();
-            let stopping = self.stopping.clone();
-            tokio::spawn(async move {
-                if let Err(error) = tokio::task::spawn_blocking(move || {
-                    super::managed::refresh(root, inventory, stopping);
-                })
-                .await
-                {
-                    tracing::warn!(%error, "LSP startup update task failed");
-                }
-            });
-        }
+    pub(crate) async fn start_workspace(
+        &'static self,
+        root: PathBuf,
+        update_interval_days: u16,
+    ) -> Result<()> {
         let directory = root.clone();
         let languages = tokio::task::spawn_blocking(move || {
             super::languages::ALL
@@ -63,11 +53,38 @@ impl LanguageServers {
                 .collect::<Vec<_>>()
         })
         .await?;
-        // Start every matching language; one failing adapter must not block the others.
+        let mut launches = tokio::task::JoinSet::new();
         for language in languages {
-            if let Err(error) = self.start(root.clone(), language).await {
-                tracing::warn!(workspace = %root.display(), language, %error, "Workspace LSP startup failed");
+            let root = root.clone();
+            launches.spawn(async move {
+                if let Err(error) = self.start(root.clone(), language).await {
+                    tracing::warn!(workspace = %root.display(), language, %error, "Workspace LSP startup failed");
+                }
+            });
+        }
+        // Finish the initial launches before updating the set of installed versions.
+        while let Some(result) = launches.join_next().await {
+            if let Err(error) = result {
+                tracing::warn!(%error, "Workspace LSP launch task failed");
             }
+        }
+        if update_interval_days > 0
+            && !self.stopping.load(Ordering::Acquire)
+            && !self.updates_started.swap(true, Ordering::AcqRel)
+        {
+            let inventory = self.inventory.clone();
+            let stopping = self.stopping.clone();
+            tokio::spawn(async move {
+                let result = tokio::task::spawn_blocking(move || {
+                    super::managed::refresh(root, inventory, stopping, update_interval_days)
+                })
+                .await
+                .context("LSP 更新任务中止")
+                .and_then(|result| result);
+                if let Err(error) = result {
+                    tracing::warn!(%error, "LSP startup update task failed");
+                }
+            });
         }
         Ok(())
     }

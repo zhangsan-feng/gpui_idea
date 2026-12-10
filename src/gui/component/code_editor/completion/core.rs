@@ -2,7 +2,7 @@ use super::CompletionDropdown;
 use crate::application::{completion, lifecycle::run_application};
 use gpui_kit::component::input::{EditorState, InputEditsEvent, InputEvent};
 use gpui_kit::{Context, Entity, Focusable as _, Window};
-use lsp_types::CompletionResponse;
+use lsp_types::CompletionItem;
 use std::time::Duration;
 
 impl CompletionDropdown {
@@ -102,23 +102,8 @@ impl CompletionDropdown {
             return;
         }
         let offset = state.cursor();
-        if !manual {
-            let mut before_cursor = state.text().chars_at(offset).reversed();
-            let trigger = match before_cursor.next() {
-                Some('"') if self.language == "go" => {
-                    let earlier_quotes = before_cursor
-                        .take_while(|ch| *ch != '\n')
-                        .filter(|ch| *ch == '"')
-                        .count();
-                    earlier_quotes % 2 == 0
-                }
-                Some('/') => self.language == "go",
-                Some(ch) => ch.is_alphanumeric() || matches!(ch, '_' | ':' | '.'),
-                None => false,
-            };
-            if !trigger {
-                return;
-            }
+        if !manual && !completion::should_auto_trigger(self.language, state.text(), offset) {
+            return;
         }
         let text = state.text().clone();
         self.offset = offset;
@@ -153,11 +138,8 @@ impl CompletionDropdown {
                     return;
                 }
                 match result {
-                    Ok(response) => {
-                        this.items = match response {
-                            CompletionResponse::Array(items) => items,
-                            CompletionResponse::List(list) => list.items,
-                        };
+                    Ok(items) => {
+                        this.items = items;
                         this.selected = 0;
                         this.scroll
                             .set_offset(gpui_kit::point(gpui_kit::px(0.), gpui_kit::px(0.)));
@@ -172,21 +154,58 @@ impl CompletionDropdown {
     }
 
     pub(crate) fn choose(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(item) = self.items.get(index).cloned() else {
+        let Some(candidate) = self.items.get(index).cloned() else {
             return;
         };
+        if !candidate.needs_resolution() {
+            self.insert(candidate.item, window, cx);
+            return;
+        }
         let Some(editor) = self.editor.upgrade() else {
+            return;
+        };
+        let text = editor.read(cx).text().clone();
+        self.dismiss(cx);
+        let generation = self.generation;
+        let (cancelled, cancellation) = tokio::sync::watch::channel(false);
+        self.cancellation = Some(cancelled);
+        self.pending = true;
+        self.request = Some(cx.spawn_in(window, async move |this, cx| {
+            let result = run_application(candidate.resolve(text, cancellation)).await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                if this.generation != generation {
+                    return;
+                }
+                match result {
+                    Ok(item) => this.insert(item, window, cx),
+                    Err(error) => {
+                        tracing::debug!(%error, "Completion item resolution failed");
+                        this.dismiss(cx);
+                    }
+                }
+            });
+        }));
+    }
+
+    fn insert(&mut self, item: CompletionItem, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(editor) = self.editor.upgrade() else {
+            self.dismiss(cx);
             return;
         };
         let state = editor.read(cx);
         if state.cursor() != self.offset
             || !state.is_editable()
+            || !state.focus_handle(cx).is_focused(window)
             || !state.selected_range().is_empty()
         {
             self.dismiss(cx);
             return;
         }
-        let (item, caret) = completion::prepare_insertion(item, state.text(), self.offset);
+        let Some((item, caret)) = completion::prepare_insertion(item, state.text(), self.offset)
+        else {
+            self.dismiss(cx);
+            return;
+        };
         self.skip_next_change = true;
         self.dismiss(cx);
         let offset = self.offset;

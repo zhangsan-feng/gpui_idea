@@ -461,7 +461,7 @@ impl FileTree {
             .expanded_directories
             .retain(|path| !path.starts_with(source));
         self.send(crate::event_bus::gui_event::GuiEvent::Editor(
-            crate::gui::main_window::content_area::editor::Event::RemoveFiles(source.to_owned()),
+            crate::gui::main_window::content_area::editor::Event::RemoveFiles(vec![source.to_owned()]),
         ));
     }
 }

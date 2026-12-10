@@ -190,6 +190,24 @@ pub(super) fn remove_session(path: &Path, reference: &WorkspaceReference) {
     }
 }
 
+pub(super) fn remove_project_data(index: &Path, project: &Path) -> Result<()> {
+    let data = index.parent().context("历史记录缺少目录")?;
+    let directory = crate::infrastructure::paths::project_data_directory(data, project);
+    let metadata = match fs::symlink_metadata(&directory) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error).context("无法读取项目本地数据目录"),
+    };
+    if !metadata.is_dir() {
+        bail!("项目本地数据目录无效：{}", directory.display());
+    }
+    let relative = directory
+        .strip_prefix(data)
+        .context("项目本地数据目录超出应用数据目录")?;
+    crate::infrastructure::filesystem::remove_entry(data, relative)
+        .with_context(|| format!("无法删除项目本地数据：{}", directory.display()))
+}
+
 pub(super) fn write_index(path: &Path, index: &HistoryIndex) -> Result<()> {
     write_json(path, index)
 }

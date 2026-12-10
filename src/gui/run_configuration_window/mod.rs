@@ -5,12 +5,15 @@ use crate::data_context::DATA_CONTEXT;
 use crate::gui::main_window::Workspace;
 use gpui_kit::component::input::InputState;
 use gpui_kit::{
-    AppContext as _, Context, Entity, IntoElement, Render, Subscription, WeakEntity, Window,
+    AppContext as _, Context, Entity, IntoElement, Render, ScrollHandle, Subscription, WeakEntity,
+    Window,
 };
 
 pub(in crate::gui) struct RunConfigurationWindow {
     parent: WeakEntity<Workspace>,
     parent_window: gpui_kit::AnyWindowHandle,
+    list_scroll: ScrollHandle,
+    form_scroll: ScrollHandle,
     editing: u64,
     loaded_request: u64,
     was_loading: bool,
@@ -37,6 +40,8 @@ impl RunConfigurationWindow {
         let mut this = Self {
             parent,
             parent_window,
+            list_scroll: ScrollHandle::new(),
+            form_scroll: ScrollHandle::new(),
             editing: configuration.selected_configuration,
             loaded_request: configuration.request,
             was_loading: configuration.loading,

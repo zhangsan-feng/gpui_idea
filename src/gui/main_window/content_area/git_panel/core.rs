@@ -1,16 +1,16 @@
+use super::GitPanel;
 use crate::application::{APPLICATION, lifecycle::run_application};
 use crate::domain::git::GitAction;
-use crate::gui::main_window::content_area::bottom_panel::BottomPanel;
 use gpui_kit::{Context, Window};
 use std::path::PathBuf;
 
-impl BottomPanel {
-    pub(in crate::gui::main_window::content_area::bottom_panel) fn show_git_create_branch(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.state.git_busy || self.state.git_loading || self.state.git_details_loading {
+impl GitPanel {
+    pub(super) fn show_git_create_branch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.state.git_busy
+            || self.state.git_loading
+            || self.state.git_details_loading
+            || self.state.git_create_window_opening
+        {
             return;
         }
         if let Some(handle) = self.state.git_create_window {
@@ -21,20 +21,26 @@ impl BottomPanel {
                 return;
             }
         }
-        match crate::gui::git_create_window::open(window, cx) {
-            Ok(handle) => self.state.git_create_window = Some(handle),
-            Err(error) => {
-                tracing::warn!(%error, "Git creation window failed to open");
-                self.state.git_feedback = Some((false, format!("无法打开创建窗口：{error:#}")));
-                cx.notify();
-            }
-        }
+        self.state.git_create_window_opening = true;
+        let opening = crate::gui::git_create_window::open(window, cx);
+        cx.spawn(async move |this, cx| {
+            let result = opening.await;
+            let _ = this.update(cx, |this, cx| {
+                this.state.git_create_window_opening = false;
+                match result {
+                    Ok(handle) => this.state.git_create_window = Some(handle),
+                    Err(error) => {
+                        tracing::warn!(%error, "Git creation window failed to open");
+                        this.state.git_feedback =
+                            Some((false, format!("无法打开创建窗口：{error:#}")));
+                        cx.notify();
+                    }
+                }
+            });
+        })
+        .detach();
     }
-    pub(in crate::gui::main_window::content_area::bottom_panel) fn set_git_history(
-        &mut self,
-        history: bool,
-        cx: &mut Context<Self>,
-    ) {
+    pub(super) fn set_git_history(&mut self, history: bool, cx: &mut Context<Self>) {
         if self.state.git_busy {
             return;
         }
@@ -59,7 +65,7 @@ impl BottomPanel {
         cx.notify();
     }
 
-    pub(in crate::gui::main_window::content_area::bottom_panel) fn git_action(
+    pub(in crate::gui::main_window::content_area) fn git_action(
         &mut self,
         action: GitAction,
         window: &mut Window,
@@ -140,7 +146,7 @@ impl BottomPanel {
         .detach();
     }
 
-    pub(in crate::gui::main_window::content_area::bottom_panel) fn select_git_diff(
+    pub(super) fn select_git_diff(
         &mut self,
         path: PathBuf,
         staged: bool,
@@ -185,6 +191,94 @@ impl BottomPanel {
                 if let Err(error) = result {
                     tracing::warn!(%error, "Git diff failed");
                 }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(in crate::gui::main_window::content_area) fn refresh_git(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) {
+        if !crate::data_context::DATA_CONTEXT.has_project() {
+            return;
+        }
+        if self.state.git_loading || self.state.git_busy {
+            return;
+        }
+        self.state.git_loading = true;
+        self.state.git_diff_request += 1;
+        self.state.git_diff_key.clear();
+        self.state.git_diff_loading = false;
+        cx.spawn(async move |this, cx| {
+            let result = run_application(async { APPLICATION.project.git_status().await }).await;
+            let _ = this.update(cx, |this, cx| {
+                this.state.git_loading = false;
+                if let Err(error) = result {
+                    tracing::warn!(%error,"Git status failed");
+                }
+                if this.state.git_history_selected {
+                    this.set_git_history(true, cx);
+                }
+                crate::event_bus::EVENT_BUS.refresh_gui.notify(&[
+                    crate::event_bus::refresh_gui::GuiComponent::BottomPanel,
+                    crate::event_bus::refresh_gui::GuiComponent::LeftSidebar,
+                    crate::event_bus::refresh_gui::GuiComponent::WindowBar,
+                ]);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn select_git_commit(&mut self, hash: String, cx: &mut Context<Self>) {
+        if self.state.git_busy {
+            return;
+        }
+        self.state.git_diff_request += 1;
+        self.state.git_diff_key.clear();
+        self.state.git_diff_loading = false;
+        self.state
+            .git_history_files_scroll
+            .set_offset(gpui_kit::point(gpui_kit::px(0.), gpui_kit::px(0.)));
+        self.state.selected_git_commit = Some(hash.clone());
+        self.state.git_details_loading = true;
+        crate::event_bus::EVENT_BUS.refresh_gui.notify(&[
+            crate::event_bus::refresh_gui::GuiComponent::BottomPanel,
+            crate::event_bus::refresh_gui::GuiComponent::LeftSidebar,
+            crate::event_bus::refresh_gui::GuiComponent::WindowBar,
+        ]);
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let requested = hash.clone();
+            let result =
+                run_application(async move { APPLICATION.project.git_details(hash).await }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.state.selected_git_commit.as_ref() == Some(&requested) {
+                    this.state.git_details_loading = false;
+                    if result.is_ok() && this.state.git_history_selected {
+                        let details = crate::data_context::DATA_CONTEXT
+                            .project
+                            .git_details(&requested);
+                        if let Some(file) = details.files.first() {
+                            this.select_git_diff(
+                                file.path.clone(),
+                                false,
+                                Some(requested.clone()),
+                                cx,
+                            );
+                        }
+                    }
+                }
+                if let Err(error) = result {
+                    tracing::warn!(%error,"Git commit details failed");
+                }
+                crate::event_bus::EVENT_BUS.refresh_gui.notify(&[
+                    crate::event_bus::refresh_gui::GuiComponent::BottomPanel,
+                    crate::event_bus::refresh_gui::GuiComponent::LeftSidebar,
+                    crate::event_bus::refresh_gui::GuiComponent::WindowBar,
+                ]);
                 cx.notify();
             });
         })

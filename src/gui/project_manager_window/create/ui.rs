@@ -7,6 +7,7 @@ use gpui_kit::{
         button::{Button, ButtonVariants as _},
         h_flex,
         input::Input,
+        scroll::Scrollbar,
         v_flex,
     },
     prelude::*,
@@ -74,7 +75,17 @@ impl ProjectManagerWindow {
                     })),
             );
         }
-        let mut fields = v_flex().flex_1().min_w_0().p_4().gap_3();
+        let mut fields = v_flex()
+            .id("create-project-form")
+            .size_full()
+            .min_w_0()
+            .overflow_y_scroll()
+            .track_scroll(&self.create_form_scroll)
+            .pt_4()
+            .pb_4()
+            .pl_4()
+            .pr(px(16.) + Scrollbar::width())
+            .gap_3();
         fields =
             fields.child(
                 form::field(
@@ -278,7 +289,17 @@ impl ProjectManagerWindow {
             .bg(crate::component::appearance::background(0xf7f8fa))
             .text_color(crate::component::appearance::foreground(0x202124))
             .text_size(crate::gui::component::appearance::ui_text_size(13.))
-            .child(h_flex().flex_1().min_h_0().child(sidebar).child(fields))
+            .child(
+                h_flex()
+                    .flex_1()
+                    .min_h_0()
+                    .items_stretch()
+                    .child(sidebar)
+                    .child(crate::gui::component::scroll::vertical_scroll_view(
+                        &self.create_form_scroll,
+                        fields,
+                    )),
+            )
             .child(
                 h_flex()
                     .h(px(58.))

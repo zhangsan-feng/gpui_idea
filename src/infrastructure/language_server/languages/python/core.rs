@@ -5,7 +5,7 @@ use std::path::Path;
 use tokio::process::Command;
 
 pub(in crate::infrastructure::language_server) fn configuration(section: &str) -> Value {
-    let python = json!({"analysis": {"autoImportCompletions": false, "diagnosticMode": "openFilesOnly", "useLibraryCodeForTypes": true}});
+    let python = json!({"analysis": {"autoImportCompletions": true, "diagnosticMode": "openFilesOnly", "useLibraryCodeForTypes": true}});
     if section == "python.analysis" {
         python["analysis"].clone()
     } else {

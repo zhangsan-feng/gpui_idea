@@ -10,7 +10,7 @@ use std::{fs, path::PathBuf};
 use tokio::process::Command;
 
 pub(in crate::infrastructure::language_server) fn configuration(_section: &str) -> Value {
-    json!({"cargo": {"sysroot": "discover"}, "checkOnSave": true, "completion": {"autoimport": {"enable": false}}})
+    json!({"cargo": {"sysroot": "discover"}, "checkOnSave": true, "completion": {"autoimport": {"enable": true}}})
 }
 pub(in crate::infrastructure::language_server) fn initialization_options(
     _root: &std::path::Path,

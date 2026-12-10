@@ -45,6 +45,12 @@ pub(crate) struct AppPaths {
     pub(crate) tools: PathBuf,
 }
 
+impl AppPaths {
+    pub(crate) fn temporary_files_directory(&self) -> PathBuf {
+        self.data.join("tmp_files")
+    }
+}
+
 static PATHS: OnceLock<AppPaths> = OnceLock::new();
 
 pub(crate) fn initialize() -> Result<&'static AppPaths> {

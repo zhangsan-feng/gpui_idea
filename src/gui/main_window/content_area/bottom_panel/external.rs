@@ -45,14 +45,6 @@ impl BottomPanel {
 
 impl BottomPanel {
     pub(in crate::gui) fn initialize(&mut self, cx: &mut Context<Self>) {
-        self.state
-            .git_input_subscriptions
-            .push(cx.observe(&self.state.git_message, |_, _, cx| cx.notify()));
-        self.state
-            .git_input_subscriptions
-            .push(cx.observe(&self.state.git_summary, |_, _, cx| cx.notify()));
-        self.state.git_filter_subscription =
-            Some(cx.observe(&self.state.git_filter, |_, _, cx| cx.notify()));
         self.state.run_views.insert(
             crate::domain::terminal::TerminalId::Run,
             self.state.run_terminal.clone(),
@@ -62,11 +54,11 @@ impl BottomPanel {
                 ToolWindow::Terminal => self.state.terminal_tabs[0]
                     .view
                     .update(cx, |terminal, cx| terminal.start(cx)),
-                ToolWindow::Git => self.refresh_git(cx),
+                ToolWindow::Git => self.git_panel.update(cx, |git, cx| git.refresh_git(cx)),
                 ToolWindow::Statistics => self.refresh_statistics(cx),
                 _ => {}
             }
         }
-        self.refresh_git(cx);
+        self.git_panel.update(cx, |git, cx| git.refresh_git(cx));
     }
 }

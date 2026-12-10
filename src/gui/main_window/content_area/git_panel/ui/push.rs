@@ -5,7 +5,7 @@ use gpui_kit::component::{
     button::{Button, ButtonVariants},
 };
 
-impl BottomPanel {
+impl GitPanel {
     pub(super) fn git_has_pending_push(&self) -> bool {
         let snapshot = DATA_CONTEXT.project.git();
         snapshot.push_remote.is_some()

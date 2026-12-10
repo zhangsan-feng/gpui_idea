@@ -1,7 +1,6 @@
-use super::{Binary, core, management, update};
+use super::{Binary, core, management, update, update::compare_release};
 use anyhow::{Context, Result, ensure};
 use std::{
-    cmp::Ordering,
     fs,
     path::{Path, PathBuf},
     time::SystemTime,
@@ -43,6 +42,7 @@ pub(in crate::infrastructure::language_server) fn remove_version(
     management::validate_key(key)?;
     let slot = update::slot(key);
     let mut checked = slot.lock().unwrap_or_else(|error| error.into_inner());
+    let _cache = update::cache_access();
     management::selected(key, directory)?;
     let root = core::root()
         .canonicalize()
@@ -78,7 +78,9 @@ pub(in crate::infrastructure::language_server) fn remove_version(
     Ok(())
 }
 
-pub(in crate::infrastructure::language_server) fn clean_history() -> Result<()> {
+pub(in crate::infrastructure::language_server) fn clean_history(
+    inventory: &tokio::sync::watch::Sender<Vec<crate::domain::language_server::LanguageServerInfo>>,
+) -> Result<()> {
     let root = core::root();
     if !root.try_exists()? {
         return Ok(());
@@ -94,6 +96,7 @@ pub(in crate::infrastructure::language_server) fn clean_history() -> Result<()> 
         .map(|slot| slot.lock().unwrap_or_else(|error| error.into_inner()))
         .collect::<Vec<_>>();
     let removed_caches = clean_caches(&root, &resolved_root)?;
+    let _cache = update::cache_access();
     let mut removed = 0;
     for (language, checked) in super::super::languages::managed().zip(guards.iter_mut()) {
         let key = language.key;
@@ -152,6 +155,9 @@ pub(in crate::infrastructure::language_server) fn clean_history() -> Result<()> 
             "Retaining latest installed LSP version"
         );
         for old in versions {
+            if version_in_use(&old.path, &inventory.borrow()) {
+                continue;
+            }
             tracing::info!(
                 key,
                 directory = old.directory,
@@ -164,7 +170,7 @@ pub(in crate::infrastructure::language_server) fn clean_history() -> Result<()> 
     tracing::info!(
         removed,
         removed_caches,
-        "Historical LSP versions cleaned; only latest installed versions retained"
+        "Unused historical LSP versions cleaned"
     );
     Ok(())
 }
@@ -241,22 +247,4 @@ fn make_removable(path: &Path) -> std::io::Result<()> {
         }
     }
     Ok(())
-}
-
-fn compare_release(a: &str, b: &str) -> Ordering {
-    if let (Ok(a), Ok(b)) = (
-        node_semver::Version::parse(a.trim_start_matches('v')),
-        node_semver::Version::parse(b.trim_start_matches('v')),
-    ) {
-        return a.cmp(&b);
-    }
-    // Date releases and compound TypeScript versions also need numeric ordering.
-    let numbers = |value: &str| {
-        value
-            .split(|c: char| !c.is_ascii_digit())
-            .filter(|part| !part.is_empty())
-            .filter_map(|part| part.parse::<u64>().ok())
-            .collect::<Vec<_>>()
-    };
-    numbers(a).cmp(&numbers(b))
 }

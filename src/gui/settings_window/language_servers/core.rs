@@ -28,7 +28,7 @@ impl SettingsWindow {
                 "所选版本已删除；若为固定版本，已恢复自动选择。"
             }
             ServerManagementAction::CleanHistory => {
-                "历史版本和 Go / npm 安装缓存已清理，每个服务器仅保留最新的已安装版本。"
+                "历史版本和 Go / npm 安装缓存已清理，保留最新版本和正在使用的版本。"
             }
             ServerManagementAction::Update(_) => {
                 "已安装最新兼容版本；固定版本选择保持不变，重新打开项目后生效。"

@@ -128,7 +128,7 @@ fn paint_line_numbers(
         strikethrough: None,
     };
     window.with_content_mask(Some(ContentMask { bounds }), |window| {
-        window.paint_layer(bounds, |window| {
+        window.paint_layer(|window| {
             window.paint_quad(fill(bounds, background));
             for &(row, top) in rows {
                 let is_active = row == active_row;

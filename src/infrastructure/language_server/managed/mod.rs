@@ -30,6 +30,7 @@ pub(super) struct InstallContext {
     server_id: u64,
     selection: std::sync::Mutex<Option<String>>,
     force_update: bool,
+    prefer_installed: bool,
     pub(in crate::infrastructure::language_server) requested_release: Option<String>,
 }
 
@@ -62,8 +63,14 @@ impl InstallContext {
             server_id,
             selection: std::sync::Mutex::new(None),
             force_update: false,
+            prefer_installed: false,
             requested_release: None,
         }
+    }
+
+    pub(super) fn for_launch(mut self) -> Self {
+        self.prefer_installed = true;
+        self
     }
 
     pub(in crate::infrastructure::language_server) fn launcher(
@@ -189,5 +196,6 @@ pub(in crate::infrastructure::language_server) struct Installed {
 pub(super) struct Binary {
     pub(super) path: PathBuf,
     pub(super) version: String,
+    directory: PathBuf,
     selection: Option<String>,
 }

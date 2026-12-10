@@ -7,13 +7,15 @@ use crate::gui::main_window::Workspace;
 pub(in crate::gui) use external::{SearchWindowHandle, open};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
-    AppContext as _, Context, Entity, IntoElement, Render, Subscription, WeakEntity, Window,
+    AppContext as _, Context, Entity, IntoElement, Render, ScrollHandle, Subscription, WeakEntity,
+    Window,
 };
 
 struct CodeSearchWindow {
     parent: WeakEntity<Workspace>,
     parent_window: gpui_kit::AnyWindowHandle,
     input: Entity<InputState>,
+    results_scroll: ScrollHandle,
     request: u64,
     search_cancel: Option<tokio::sync::watch::Sender<()>>,
     loading: bool,
@@ -53,6 +55,7 @@ impl CodeSearchWindow {
             parent,
             parent_window,
             input,
+            results_scroll: ScrollHandle::new(),
             request: 0,
             search_cancel: None,
             loading: false,

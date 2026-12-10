@@ -75,7 +75,13 @@ impl SettingsWindow {
                             .general)
                             .clone();
                         this.ignored_directories.update(cx, |input, cx| {
-                            input.set_value(value.ignored_directories.join("\n"), window, cx);
+                            input.set_value(
+                                crate::application::APPLICATION
+                                    .settings
+                                    .format_ignored_directories(&value.ignored_directories),
+                                window,
+                                cx,
+                            );
                         });
                         this.draft = value.clone();
                         this.saved = value;

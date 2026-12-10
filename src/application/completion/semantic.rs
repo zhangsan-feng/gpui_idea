@@ -1,3 +1,4 @@
+use super::CompletionCandidate;
 use crate::{data_context::DATA_CONTEXT, infrastructure::INFRASTRUCTURE};
 use anyhow::Result;
 use lsp_types::{CompletionResponse, CompletionTextEdit, Position, Range};
@@ -11,7 +12,7 @@ pub(super) async fn complete(
     offset: usize,
     language: &'static str,
     cancelled: watch::Receiver<bool>,
-) -> Result<CompletionResponse> {
+) -> Result<Vec<CompletionCandidate>> {
     let snapshots = DATA_CONTEXT.documents.snapshots();
     let current = path.clone();
     let language = crate::domain::language_server::language_for_path(&path).unwrap_or(language);
@@ -54,7 +55,7 @@ pub(super) async fn complete(
             Ok((text, source, position, prefix, overlays))
         })
         .await??;
-    let response = INFRASTRUCTURE
+    let (response, resolver) = INFRASTRUCTURE
         .language_servers
         .completions(
             DATA_CONTEXT.project_root().to_owned(),
@@ -76,14 +77,7 @@ pub(super) async fn complete(
         let received = items.len();
         let prefix_bytes = prefix.len();
         let prefix = prefix.to_lowercase();
-        items.retain_mut(|item| {
-            if item
-                .additional_text_edits
-                .as_ref()
-                .is_some_and(|edits| !edits.is_empty())
-            {
-                return false;
-            }
+        items.retain(|item| {
             if item.insert_text_format == Some(lsp_types::InsertTextFormat::SNIPPET) {
                 let source = match &item.text_edit {
                     Some(CompletionTextEdit::Edit(edit)) => &edit.new_text,
@@ -125,44 +119,106 @@ pub(super) async fn complete(
                 ))
         });
         items.truncate(100);
-        for item in &mut items {
-            match &mut item.text_edit {
-                Some(CompletionTextEdit::Edit(edit)) => convert_range(&text, &mut edit.range),
-                Some(CompletionTextEdit::InsertAndReplace(edit)) => {
-                    convert_range(&text, &mut edit.insert);
-                    convert_range(&text, &mut edit.replace);
+        let items: Vec<_> = items
+            .into_iter()
+            .filter_map(|mut item| {
+                // Resolve with the original server item before editor column conversion.
+                let resolution = resolver
+                    .as_ref()
+                    .filter(|_| {
+                        item.data.is_some()
+                            && item
+                                .additional_text_edits
+                                .as_ref()
+                                .is_none_or(Vec::is_empty)
+                    })
+                    .map(|resolver| (resolver.clone(), item.clone()));
+                if let Some(edits) = &mut item.additional_text_edits
+                    && !edits
+                        .iter_mut()
+                        .all(|edit| convert_range(&text, &mut edit.range))
+                {
+                    return None;
                 }
-                None => {
-                    let start = offset - prefix_bytes;
-                    let scalar = |byte| {
-                        let line = text.byte_to_line_idx(byte, LineType::LF);
-                        let start = text.line_to_byte_idx(line, LineType::LF);
-                        Position::new(line as u32, text.slice(start..byte).chars().count() as u32)
-                    };
-                    item.text_edit = Some(CompletionTextEdit::Edit(lsp_types::TextEdit {
-                        range: Range::new(scalar(start), scalar(offset)),
-                        new_text: item
-                            .insert_text
-                            .clone()
-                            .unwrap_or_else(|| item.label.clone()),
-                    }));
-                }
-            }
-        }
+                let valid = match &mut item.text_edit {
+                    Some(CompletionTextEdit::Edit(edit)) => convert_range(&text, &mut edit.range),
+                    Some(CompletionTextEdit::InsertAndReplace(edit)) => {
+                        convert_range(&text, &mut edit.insert)
+                            && convert_range(&text, &mut edit.replace)
+                    }
+                    None => {
+                        let start = offset - prefix_bytes;
+                        let scalar = |byte| {
+                            let line = text.byte_to_line_idx(byte, LineType::LF);
+                            let start = text.line_to_byte_idx(line, LineType::LF);
+                            Position::new(
+                                line as u32,
+                                text.slice(start..byte).chars().count() as u32,
+                            )
+                        };
+                        item.text_edit = Some(CompletionTextEdit::Edit(lsp_types::TextEdit {
+                            range: Range::new(scalar(start), scalar(offset)),
+                            new_text: item
+                                .insert_text
+                                .clone()
+                                .unwrap_or_else(|| item.label.clone()),
+                        }));
+                        true
+                    }
+                };
+                valid.then_some(CompletionCandidate { item, resolution })
+            })
+            .collect();
         tracing::debug!(
             language,
             received,
             count = items.len(),
+            auto_imports = items
+                .iter()
+                .filter(|item| item
+                    .item
+                    .additional_text_edits
+                    .as_ref()
+                    .is_some_and(|edits| !edits.is_empty()))
+                .count(),
             "semantic code completions collected"
         );
-        Ok(CompletionResponse::Array(items))
+        Ok(items)
     })
     .await?
 }
 
-fn convert_range(text: &Rope, range: &mut Range) {
+impl CompletionCandidate {
+    pub(crate) async fn resolve(
+        mut self,
+        text: Rope,
+        cancelled: watch::Receiver<bool>,
+    ) -> Result<lsp_types::CompletionItem> {
+        if let Some((resolver, original)) = self.resolution.take() {
+            let mut resolved = resolver.resolve(original, cancelled).await?;
+            if let Some(edits) = &mut resolved.additional_text_edits {
+                anyhow::ensure!(
+                    edits
+                        .iter_mut()
+                        .all(|edit| convert_range(&text, &mut edit.range)),
+                    "语言服务返回了无效的补全编辑范围"
+                );
+            }
+            self.item.additional_text_edits = resolved.additional_text_edits;
+            if resolved.documentation.is_some() {
+                self.item.documentation = resolved.documentation;
+            }
+        }
+        Ok(self.item)
+    }
+}
+
+fn convert_range(text: &Rope, range: &mut Range) -> bool {
     for position in [&mut range.start, &mut range.end] {
-        let line = (position.line as usize).min(text.byte_to_line_idx(text.len(), LineType::LF));
+        let line = position.line as usize;
+        if line > text.byte_to_line_idx(text.len(), LineType::LF) {
+            return false;
+        }
         let start = text.line_to_byte_idx(line, LineType::LF);
         let mut units = 0;
         let mut scalars = 0;
@@ -173,6 +229,10 @@ fn convert_range(text: &Rope, range: &mut Range) {
             units += ch.len_utf16();
             scalars += 1;
         }
+        if units != position.character as usize {
+            return false;
+        }
         *position = Position::new(line as u32, scalars);
     }
+    range.start <= range.end
 }

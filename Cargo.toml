@@ -1,13 +1,15 @@
 [package]
 name = "gpui_idea"
-version = "0.0.6"
+version = "0.0.7"
 edition = "2024"
+rust-version = "1.100"
 
 [dependencies]
 anyhow = "1.0"
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "rustls"] }
 flate2 = "1"
 tar = "0.4"
+tempfile = "3.27.0"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 regex = "1"
 node-semver = "2.2"
@@ -16,7 +18,7 @@ markdown = "=1.0.0"
 chrono = "0.4.45"
 fern = "0.7.1"
 log = "0.4.35"
-gpui-kit = { version = "=0.10.0", features = [
+gpui-kit = { version = "0.13.0", features = [
     "tree-sitter-java",
     "tree-sitter-python",
     "tree-sitter-go",
@@ -35,7 +37,7 @@ gpui-kit = { version = "=0.10.0", features = [
     "tree-sitter-markdown",
 ] }
 ropey = "=2.0.0-beta.1"
-tree-sitter = "=0.26.13"
+tree-sitter = "0.27.2"
 unicode-width = "=0.2.3"
 lsp-types = "=0.97.0"
 url = "=2.5.8"

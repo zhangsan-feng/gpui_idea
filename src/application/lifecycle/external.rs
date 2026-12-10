@@ -8,7 +8,7 @@ pub fn initialize() -> Result<()> {
     Ok(())
 }
 
-pub async fn prepare_startup() -> Result<()> {
+pub async fn prepare_startup() -> Result<Option<std::fs::File>> {
     run_application(core::prepare_startup()).await
 }
 

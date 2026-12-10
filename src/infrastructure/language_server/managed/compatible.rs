@@ -23,7 +23,7 @@ pub(in crate::infrastructure::language_server) fn runtime(
     Ok(String::from_utf8(output.stdout)?.trim().to_owned())
 }
 
-fn supports_node(metadata: &serde_json::Value, node: &Version) -> Result<bool> {
+pub(super) fn supports_node(metadata: &serde_json::Value, node: &Version) -> Result<bool> {
     match metadata["engines"]["node"].as_str() {
         Some(required) => Ok(Range::parse(required)?.satisfies(node)),
         None => Ok(true),

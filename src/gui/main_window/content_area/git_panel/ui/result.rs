@@ -1,12 +1,11 @@
 use super::*;
-use crate::gui::main_window::content_area::bottom_panel::BottomPanel;
 use gpui_kit::component::{
     Disableable,
     button::{Button, ButtonVariants},
     scroll::{Scrollbar, ScrollbarMode},
 };
 
-impl BottomPanel {
+impl GitPanel {
     pub(super) fn git_content_tabs(&self, cx: &mut Context<Self>) -> Div {
         let can_push = self.git_has_pending_push();
         let show_result =

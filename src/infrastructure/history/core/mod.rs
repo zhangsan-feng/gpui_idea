@@ -68,11 +68,20 @@ pub(super) fn prune_expanded_directories(mut session: WorkspaceSession) -> Works
 }
 
 pub(super) fn forget_project(path: &Path, project: &Path) -> Result<HistoryDataContextSnapshot> {
+    if !project.is_absolute() {
+        bail!("项目路径必须是绝对路径");
+    }
     let mut index = storage::load_index(path)?;
+    // A live workspace can recreate its session and language-server data.
+    let _workspace = crate::infrastructure::projects::try_workspace_lock(project)?
+        .context("请先关闭该项目的工作区，再删除项目记录和本地数据")?;
+    storage::remove_project_data(path, project)?;
     index
         .entries
         .retain(|entry| !same_path(&entry.path, project));
-    // Keep tabs/layout for an explicit reopen, but stop automatic restoration.
+    index
+        .workspaces
+        .retain(|reference| !same_path(&reference.project_root, project));
     if index
         .last_project
         .as_ref()
@@ -81,7 +90,7 @@ pub(super) fn forget_project(path: &Path, project: &Path) -> Result<HistoryDataC
         index.last_project = None;
     }
     storage::write_index(path, &index)?;
-    tracing::info!(project = %project.display(), "recent project removed; automatic restoration disabled for this project");
+    tracing::info!(project = %project.display(), "recent project and local data removed");
     storage::hydrate(path, index)
 }
 

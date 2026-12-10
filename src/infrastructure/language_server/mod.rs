@@ -15,6 +15,7 @@ mod packages;
 mod runnables;
 mod status;
 mod watched_files;
+pub(crate) use completion::CompletionResolver;
 pub(in crate::infrastructure) use packages::is_code_package_directory;
 pub(in crate::infrastructure) use runnables::local_file_run_configuration;
 

@@ -93,6 +93,7 @@ pub(in crate::infrastructure::language_server) fn select(
     validate_key(key)?;
     let slot = update::slot(key);
     let mut checked = slot.lock().unwrap_or_else(|error| error.into_inner());
+    let _cache = update::cache_access();
     if let Some(directory) = &directory {
         selected(key, directory)?;
     }

@@ -146,6 +146,8 @@ impl SettingsWindow {
                         this.themes.offset = offset;
                         this.themes.searched_query = query;
                         this.themes.loaded = true;
+                        this.appearance_scroll
+                            .set_offset(gpui_kit::point(gpui_kit::px(0.), gpui_kit::px(0.)));
                     }
                     Err(error) => {
                         tracing::warn!(%error, "online theme search failed");

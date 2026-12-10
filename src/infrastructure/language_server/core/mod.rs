@@ -93,6 +93,8 @@ pub(super) struct Session {
     sync_kind: u64,
     save_include_text: bool,
     completion_supported: bool,
+    completion_resolve_supported: bool,
+    server_id: u64,
     definition_supported: bool,
     type_definition_supported: bool,
     hover_supported: bool,
@@ -237,6 +239,20 @@ impl Session {
                 Err(error) => return Err(error),
             }
         }
+    }
+
+    pub(super) fn completion_resolver_id(&self) -> Option<u64> {
+        self.completion_resolve_supported.then_some(self.server_id)
+    }
+
+    pub(super) async fn resolve_completion(
+        &mut self,
+        item: lsp_types::CompletionItem,
+    ) -> Result<lsp_types::CompletionItem> {
+        let value = self
+            .request("completionItem/resolve", serde_json::to_value(item)?)
+            .await?;
+        serde_json::from_value(value).context("无法解析补全候选")
     }
 
     pub(super) fn alive(&mut self) -> bool {

@@ -6,6 +6,7 @@ use gpui_kit::component::{
     checkbox::Checkbox,
     h_flex,
     input::Input,
+    scroll::Scrollbar,
     v_flex,
 };
 use gpui_kit::prelude::FluentBuilder as _;
@@ -22,7 +23,7 @@ impl RunConfigurationWindow {
             .child(
                 h_flex()
                     .flex_1()
-                    .min_h(px(350.))
+                    .min_h_0()
                     .items_stretch()
                     .border_1()
                     .border_color(crate::component::appearance::border(0xdfe2e7))
@@ -71,19 +72,22 @@ impl RunConfigurationWindow {
                                             .on_click(cx.listener(|this, _, window, cx| this.configuration_action(2, window, cx))),
                                     ),
                             )
-                            .child(
+                            .child(crate::gui::component::scroll::vertical_scroll_view(
+                                &self.list_scroll,
                                 v_flex()
                                     .id("run-config-list")
-                                    .flex_1()
-                                    .min_h_0()
+                                    .size_full()
+                                    .min_w_0()
                                     .justify_start()
-                                    .max_h(px(350.))
                                     .overflow_y_scroll()
+                                    .track_scroll(&self.list_scroll)
+                                    .pr(Scrollbar::width())
                                     .children(configuration.configurations.iter().map(|saved| {
                                         let id = saved.id;
                                         h_flex()
                                             .id(SharedString::from(format!("edit-config-{id}")))
                                             .h(px(32.))
+                                            .flex_shrink_0()
                                             .px_3()
                                             .gap_2()
                                             .items_center()
@@ -94,13 +98,20 @@ impl RunConfigurationWindow {
                                             .child(div().truncate().child(saved.name.clone()))
                                             .on_click(cx.listener(move |this, _, window, cx| this.select_configuration(id, window, cx)))
                                     })),
-                            ),
+                            )),
                     )
-                    .child(
+                    .child(crate::gui::component::scroll::vertical_scroll_view(
+                        &self.form_scroll,
                         v_flex()
-                            .flex_1()
+                            .id("run-config-form")
+                            .size_full()
                             .min_w_0()
-                            .p_4()
+                            .overflow_y_scroll()
+                            .track_scroll(&self.form_scroll)
+                            .pt_4()
+                            .pb_4()
+                            .pl_4()
+                            .pr(px(16.) + Scrollbar::width())
                             .gap_3()
                             .child(crate::gui::component::form::field("名称", 96., Input::new(&self.name).into_any_element()))
                             .child(crate::gui::component::form::field("运行命令", 96., Input::new(&self.command).into_any_element()))
@@ -150,10 +161,11 @@ impl RunConfigurationWindow {
                             .when_some(self.error.clone().or_else(|| configuration.error.clone()), |panel, error| {
                                 panel.child(div().text_color(crate::component::appearance::foreground(0xd44352)).child(error))
                             }),
-                    ),
+                    )),
             )
             .child(
                 h_flex()
+                    .flex_shrink_0()
                     .justify_end()
                     .gap_2()
                     .child(Button::new("cancel-run-config").label("取消").on_click(|_, window, _| window.remove_window()))

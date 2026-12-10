@@ -30,7 +30,7 @@ enum ScanResult {
 }
 
 #[derive(Default)]
-struct DirectoryGroups {
+struct StatisticsGroup {
     extensions: std::collections::BTreeMap<String, crate::domain::statistics::ExtensionStatistics>,
     total: crate::domain::statistics::ExtensionStatistics,
 }

@@ -10,7 +10,13 @@ pub(in crate::infrastructure::language_server) fn command(
 ) -> Result<Command> {
     let (java, major) = super::runtime::java_runtime()?;
     let launcher =
-        crate::infrastructure::language_server::managed::download_server("jdtls", preparation)?;
+        crate::infrastructure::language_server::managed::download::download_server_matching(
+            "jdtls",
+            preparation,
+            |directory| {
+                super::runtime::java_requirement(directory).is_ok_and(|required| major >= required)
+            },
+        )?;
     let home = launcher
         .parent()
         .and_then(Path::parent)

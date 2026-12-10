@@ -3,7 +3,7 @@ use crate::domain::git::GitAction;
 use gpui_kit::component::{Icon, menu::PopupMenu};
 use std::path::PathBuf;
 
-impl BottomPanel {
+impl GitPanel {
     pub(super) fn git_ignore_menu(
         &self,
         path: PathBuf,

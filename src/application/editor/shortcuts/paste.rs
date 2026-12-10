@@ -14,7 +14,10 @@ pub(super) fn capture_paste(wrapper: Div, editor: &Entity<EditorState>) -> Div {
     let editor = editor.clone();
     wrapper.capture_action(move |_: &Paste, window, cx| {
         let state = editor.read(cx);
-        if FORWARDING_NATIVE_PASTE.get() || !state.is_editable() {
+        if FORWARDING_NATIVE_PASTE.get()
+            || !state.is_editable()
+            || !state.focus_handle(cx).is_focused(window)
+        {
             return;
         }
 

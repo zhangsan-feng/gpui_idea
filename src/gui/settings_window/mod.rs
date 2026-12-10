@@ -9,10 +9,19 @@ mod ui;
 
 use crate::domain::{history::SettingsPage, settings::GeneralSettings};
 use gpui_kit::component::input::{InputState, TextareaState};
-use gpui_kit::{AppContext as _, Context, Entity, IntoElement, Render, Subscription, Window};
+use gpui_kit::{
+    AppContext as _, Context, Entity, IntoElement, Render, ScrollHandle, Subscription, Window,
+};
 
 pub(in crate::gui) struct SettingsWindow {
     page: SettingsPage,
+    sidebar_scroll: ScrollHandle,
+    general_scroll: ScrollHandle,
+    editor_scroll: ScrollHandle,
+    appearance_scroll: ScrollHandle,
+    fonts_scroll: ScrollHandle,
+    servers_scroll: ScrollHandle,
+    system_scroll: ScrollHandle,
     fonts: Vec<String>,
 
     themes: themes::ThemeBrowser,
@@ -98,9 +107,14 @@ impl SettingsWindow {
             cx.new(|cx| InputState::new(window, cx).placeholder("例如 .vue;.c;.cpp，使用 ; 分隔"));
         let ignored_directories = cx.new(|cx| {
             TextareaState::new(window, cx)
-                .auto_grow(6, 12)
-                .placeholder("每行一个目录，例如：\ntarget\nnode_modules\n.git")
-                .default_value(settings.ignored_directories.join("\n"))
+                .soft_wrap(true)
+                .auto_grow(3, 8)
+                .placeholder("使用 ; 分隔目录名称，例如：.git;target;node_modules")
+                .default_value(
+                    crate::application::APPLICATION
+                        .settings
+                        .format_ignored_directories(&settings.ignored_directories),
+                )
         });
         let ignored_directories_subscription =
             cx.subscribe(&ignored_directories, |this, input, event, cx| {
@@ -137,6 +151,13 @@ impl SettingsWindow {
                 .history
                 .snapshot()
                 .settings_page,
+            sidebar_scroll: ScrollHandle::new(),
+            general_scroll: ScrollHandle::new(),
+            editor_scroll: ScrollHandle::new(),
+            appearance_scroll: ScrollHandle::new(),
+            fonts_scroll: ScrollHandle::new(),
+            servers_scroll: ScrollHandle::new(),
+            system_scroll: ScrollHandle::new(),
             system_status: snapshot.context_menu.clone(),
             association_status: snapshot.file_associations.clone(),
             association_message: None,

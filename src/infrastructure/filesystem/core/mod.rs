@@ -4,14 +4,16 @@ pub(super) use batch::validate_entry_batch;
 mod directory;
 mod entries;
 mod file;
-pub(super) use entries::{copy_destination, copy_entry, remove_entry, reveal_entry};
+pub(in crate::infrastructure) use entries::remove_entry;
+pub(super) use entries::{copy_destination, copy_entry, reveal_entry};
 mod lines;
 pub(super) mod path;
 
 pub(super) use blocks::{modify_blocks, write_changed_block};
 pub(super) use directory::{create_directory, remove_directory};
 pub(super) use file::{
-    create_file, metadata, read_file, remove_file, rename, set_readonly, write_file,
+    create_file, create_temporary_file, metadata, read_file, remove_file, rename, set_readonly,
+    write_file,
 };
 pub(super) use lines::modify_lines;
 

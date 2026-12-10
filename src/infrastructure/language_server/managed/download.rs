@@ -10,11 +10,20 @@ pub(in crate::infrastructure::language_server) fn download_server(
     server: &str,
     context: &InstallContext,
 ) -> Result<PathBuf> {
+    download_server_matching(server, context, |_| true)
+}
+
+pub(in crate::infrastructure::language_server) fn download_server_matching(
+    server: &str,
+    context: &InstallContext,
+    compatible: impl Fn(&Path) -> bool,
+) -> Result<PathBuf> {
     anyhow::ensure!(cfg!(windows), "{server} 自动下载当前仅支持 Windows");
     let binary = update::ensure(
         server,
         server,
         context,
+        compatible,
         || version(server, context),
         |stage, version| {
             let (source, entry) =

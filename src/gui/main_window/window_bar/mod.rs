@@ -3,11 +3,16 @@ mod external;
 mod ui;
 use crate::gui::main_window::Workspace;
 use crate::gui::main_window::ui::*;
-use std::{collections::HashMap, path::PathBuf};
+use std::{
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+};
 pub(in crate::gui) struct State {
     pub(in crate::gui) project_windows:
         HashMap<crate::gui::project_manager_window::ProjectWindowKind, AnyWindowHandle>,
+    opening_project_windows: HashSet<crate::gui::project_manager_window::ProjectWindowKind>,
     pub(in crate::gui) settings_window: Option<AnyWindowHandle>,
+    settings_window_opening: bool,
     pub(in crate::gui) layout_subscriptions: Vec<Subscription>,
     pub(in crate::gui) persistence_timer: Option<Task<()>>,
     pub(in crate::gui) closing: bool,
@@ -35,7 +40,9 @@ pub(in crate::gui) fn init_component_data(
 ) -> State {
     State {
         project_windows: HashMap::new(),
+        opening_project_windows: HashSet::new(),
         settings_window: None,
+        settings_window_opening: false,
         layout_subscriptions: Vec::new(),
         persistence_timer: None,
         closing: false,

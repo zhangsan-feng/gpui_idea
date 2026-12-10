@@ -34,10 +34,13 @@ async fn main() -> anyhow::Result<()> {
         tracing::error!(error = %error, "application initialization failed");
         return Err(error);
     }
-    if let Err(error) = application::lifecycle::prepare_startup().await {
-        tracing::error!(error = %error, "application startup restoration failed");
-        return Err(error);
-    }
+    let _workspace_lock = match application::lifecycle::prepare_startup().await {
+        Ok(lock) => lock,
+        Err(error) => {
+            tracing::error!(error = %error, "application startup failed");
+            return Err(error);
+        }
+    };
     infrastructure::logging::log_memory("startup_prepared");
     // Keep GPUI on the main thread without inheriting this Tokio poll's coop budget.
     tokio::task::block_in_place(move || {

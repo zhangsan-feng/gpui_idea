@@ -8,12 +8,12 @@ use std::process::Command as ProcessCommand;
 use tokio::process::Command;
 
 pub(in crate::infrastructure::language_server) fn configuration(_section: &str) -> Value {
-    json!({"suggest": {"autoImports": false, "completeFunctionCalls": false}})
+    json!({"suggest": {"autoImports": true, "completeFunctionCalls": false}})
 }
 pub(in crate::infrastructure::language_server) fn initialization_options(
     _root: &std::path::Path,
 ) -> Value {
-    json!({"preferences": {"includeCompletionsForModuleExports": false, "includeCompletionsWithInsertText": true, "includeCompletionsWithSnippetText": true}})
+    json!({"preferences": {"includeCompletionsForModuleExports": true, "includeCompletionsWithInsertText": true, "includeCompletionsWithSnippetText": true}})
 }
 
 pub(in crate::infrastructure::language_server) const NODE: managed::node::NodeServer =

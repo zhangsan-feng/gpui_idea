@@ -6,6 +6,7 @@ use gpui_kit::{
         button::Button,
         h_flex,
         menu::{DropdownMenu, PopupMenuItem},
+        scroll::Scrollbar,
         v_flex,
     },
     prelude::*,
@@ -21,20 +22,28 @@ impl SettingsWindow {
             .min_h_0()
             .child(crate::gui::component::panel::settings_header("字体"))
             .child(
+                div()
+                    .h(px(1.))
+                    .mx_4()
+                    .flex_shrink_0()
+                    .bg(crate::component::appearance::border(0xe5e7eb)),
+            )
+            .child(crate::gui::component::scroll::vertical_scroll_view(
+                &self.fonts_scroll,
                 v_flex()
                     .id("font-settings-content")
-                    .flex_1()
-                    .min_h_0()
+                    .size_full()
+                    .min_w_0()
                     .overflow_y_scroll()
-                    .mx_4()
-                    .mb_4()
+                    .track_scroll(&self.fonts_scroll)
                     .pt_5()
+                    .pb_4()
+                    .pl_4()
+                    .pr(px(16.) + Scrollbar::width())
                     .gap_3()
-                    .border_t_1()
-                    .border_color(crate::component::appearance::border(0xe5e7eb))
                     .child(self.ui_font_settings(cx))
                     .child(self.editor_font_settings(cx)),
-            )
+            ))
     }
 
     fn ui_font_settings(&self, cx: &mut Context<Self>) -> Div {

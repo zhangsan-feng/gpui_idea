@@ -2,8 +2,8 @@ use crate::data_context::DATA_CONTEXT;
 
 use anyhow::Result;
 use gpui_kit::{
-    App, AppContext as _, SharedString, TitlebarOptions, WindowBounds, WindowDecorations,
-    WindowOptions, px, size,
+    App, AppContext as _, AsyncApp, SharedString, Task, TitlebarOptions, WindowBounds,
+    WindowDecorations, WindowOptions, px, size,
 };
 
 pub fn open_workspace(cx: &mut App) -> Result<()> {
@@ -34,7 +34,7 @@ pub fn open_workspace(cx: &mut App) -> Result<()> {
             )
         })
         .unwrap_or(minimum_size);
-    let centered_bounds = WindowBounds::centered(window_size, cx).get_bounds();
+    let centered_bounds = WindowBounds::centered(None, window_size, cx).get_bounds();
     let window_bounds = if saved_view.is_some_and(|view| view.maximized) {
         WindowBounds::Maximized(centered_bounds)
     } else {
@@ -56,7 +56,7 @@ pub fn open_workspace(cx: &mut App) -> Result<()> {
         window_decorations: Some(WindowDecorations::Client),
         ..WindowOptions::default()
     };
-    gpui_kit::open_window(options, cx, move |window, cx| {
+    let opening = gpui_kit::open_window(options, cx, move |window, cx| {
         let workspace = cx.new(|cx| super::main_window::Workspace::new(window, cx));
         let weak = workspace.downgrade();
         window.on_window_should_close(cx, move |_window, cx| {
@@ -74,9 +74,17 @@ pub fn open_workspace(cx: &mut App) -> Result<()> {
             false
         });
         workspace
-    })?;
-    tracing::info!("main window opened");
-    crate::infrastructure::logging::log_memory("workspace_created");
+    });
+    cx.spawn(async move |cx: &mut AsyncApp| {
+        if let Err(error) = opening.await {
+            tracing::error!(%error, "failed to open the main window");
+            cx.update(|cx| cx.quit());
+            return;
+        }
+        tracing::info!("main window opened");
+        crate::infrastructure::logging::log_memory("workspace_created");
+    })
+    .detach();
     Ok(())
 }
 
@@ -85,8 +93,8 @@ pub(crate) fn open_tool_window<V: gpui_kit::Render>(
     dimensions: gpui_kit::Size<gpui_kit::Pixels>,
     parent: &gpui_kit::Window,
     cx: &mut App,
-    build: impl FnOnce(&mut gpui_kit::Window, &mut App) -> gpui_kit::Entity<V>,
-) -> Result<(gpui_kit::AnyWindowHandle, gpui_kit::Entity<V>)> {
+    build: impl FnOnce(&mut gpui_kit::Window, &mut App) -> gpui_kit::Entity<V> + 'static,
+) -> Task<Result<(gpui_kit::AnyWindowHandle, gpui_kit::Entity<V>)>> {
     crate::gui::component::tool_window::open(
         crate::gui::component::tool_window::ToolWindowOptions::new(title, dimensions),
         parent,

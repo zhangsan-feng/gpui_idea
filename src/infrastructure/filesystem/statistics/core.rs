@@ -1,5 +1,5 @@
 use super::super::directory_filter::DirectoryFilter;
-use super::{DirectoryGroups, DirectoryScan, ScanResult, ScanTask, measure};
+use super::{DirectoryScan, ScanResult, ScanTask, StatisticsGroup, measure};
 use crate::domain::statistics::{
     DirectoryStatistics, ExtensionStatistics, StatisticsDataContextSnapshot,
 };
@@ -29,7 +29,8 @@ pub(super) async fn scan(
     tracing::debug!(path = %root.display(), concurrency, "project statistics scan started");
     let mut pending = vec![ScanTask::Directory(root.clone())];
     let mut running = JoinSet::new();
-    let mut groups = BTreeMap::<PathBuf, DirectoryGroups>::new();
+    let mut project = StatisticsGroup::default();
+    let mut groups = BTreeMap::<PathBuf, StatisticsGroup>::new();
     let mut snapshot = StatisticsDataContextSnapshot::default();
     let mut directories = 0_u64;
 
@@ -54,17 +55,10 @@ pub(super) async fn scan(
         {
             ScanResult::Directory(result) => {
                 directories += 1;
-                let is_root = result.path == root;
                 if let Some(directory) = top_level_directory(&root, &result.path) {
                     groups.entry(directory).or_default();
                 }
-                // The overview contains root folders only, including all their descendants.
-                pending.extend(
-                    result
-                        .tasks
-                        .into_iter()
-                        .filter(|task| !is_root || matches!(task, ScanTask::Directory(_))),
-                );
+                pending.extend(result.tasks);
                 snapshot.skipped_files += result.skipped;
             }
             ScanResult::File {
@@ -75,23 +69,16 @@ pub(super) async fn scan(
                 lines,
                 code,
             } => {
-                let Some(directory) = top_level_directory(&root, &directory) else {
-                    continue;
-                };
-                let directory = groups.entry(directory).or_default();
-                let group = directory
-                    .extensions
-                    .entry(extension.clone())
-                    .or_insert_with(|| ExtensionStatistics {
-                        extension,
-                        ..Default::default()
-                    });
-                group.add(bytes, lines, code);
-                group.binary_files += u64::from(binary);
-                directory.total.add(bytes, lines, code);
-                directory.total.binary_files += u64::from(binary);
-                snapshot.total.add(bytes, lines, code);
-                snapshot.total.binary_files += u64::from(binary);
+                if let Some(top_level) = top_level_directory(&root, &directory) {
+                    groups.entry(top_level).or_default().record(
+                        extension.clone(),
+                        bytes,
+                        lines,
+                        code,
+                        binary,
+                    );
+                }
+                project.record(extension, bytes, lines, code, binary);
             }
             ScanResult::Skipped => snapshot.skipped_files += 1,
         }
@@ -104,16 +91,14 @@ pub(super) async fn scan(
             total: group.total,
         })
         .collect();
+    snapshot.extensions = project.extensions.into_values().collect();
+    snapshot.total = project.total;
     snapshot.total.extension = "Total".into();
     snapshot.scanned_at = chrono::Local::now().format("%H:%M:%S").to_string();
     tracing::debug!(
         files = snapshot.total.count,
         lines = snapshot.total.lines,
-        groups = snapshot
-            .directories
-            .iter()
-            .map(|directory| directory.extensions.len())
-            .sum::<usize>(),
+        file_types = snapshot.extensions.len(),
         skipped = snapshot.skipped_files,
         directories,
         root_folders = snapshot.directories.len(),
@@ -122,6 +107,19 @@ pub(super) async fn scan(
         "project statistics scan completed"
     );
     Ok(snapshot)
+}
+
+impl StatisticsGroup {
+    fn record(&mut self, extension: String, bytes: u64, lines: u64, code: u64, binary: bool) {
+        self.extensions
+            .entry(extension.clone())
+            .or_insert_with(|| ExtensionStatistics {
+                extension,
+                ..Default::default()
+            })
+            .add(bytes, lines, code, binary);
+        self.total.add(bytes, lines, code, binary);
+    }
 }
 
 fn top_level_directory(root: &Path, directory: &Path) -> Option<PathBuf> {
@@ -143,6 +141,7 @@ fn execute(task: ScanTask, filter: &DirectoryFilter) -> ScanResult {
                 extension: path
                     .extension()
                     .and_then(|ext| ext.to_str())
+                    .filter(|ext| !ext.is_empty())
                     .unwrap_or("[no extension]")
                     .to_ascii_lowercase(),
                 bytes,

@@ -1,6 +1,5 @@
 use super::*;
 use crate::domain::git::GitAction;
-use crate::gui::main_window::content_area::bottom_panel::BottomPanel;
 use gpui_kit::component::{
     Disableable,
     button::{Button, ButtonVariants},
@@ -10,7 +9,7 @@ use gpui_kit::component::{
     scroll::{Scrollbar, ScrollbarMode},
 };
 
-impl BottomPanel {
+impl GitPanel {
     pub(super) fn render_git_changes(&self, unavailable: bool, cx: &mut Context<Self>) -> Div {
         let snapshot = DATA_CONTEXT.project.git();
         let selected = snapshot

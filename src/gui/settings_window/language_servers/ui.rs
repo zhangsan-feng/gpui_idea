@@ -5,7 +5,10 @@ use gpui_kit::{
     component::{
         Disableable as _, Sizable as _,
         button::{Button, ButtonCustomVariant, ButtonVariants as _},
-        h_flex, v_flex,
+        h_flex,
+        menu::{DropdownMenu, PopupMenuItem},
+        scroll::Scrollbar,
+        v_flex,
     },
     prelude::*,
     *,
@@ -14,8 +17,8 @@ use gpui_kit::{
 impl SettingsWindow {
     pub(in crate::gui) fn render_servers(&self, cx: &mut Context<Self>) -> Div {
         let query = self.search.read(cx).value().trim().to_lowercase();
-        let all =
-            query.is_empty() || "lsp 管理 语言服务器 server 版本 安装 更新 删除".contains(&query);
+        let all = query.is_empty()
+            || "lsp 管理 语言服务器 server 版本 安装 更新 自动更新 检查 间隔 删除".contains(&query);
         let no_matches = !self.server_busy
             && !self.servers.iter().any(|server| {
                 all || format!("{} {}", server.name, server.languages)
@@ -64,15 +67,19 @@ impl SettingsWindow {
                             })),
                     ),
             )
-            .child(
+            .child(crate::gui::component::scroll::vertical_scroll_view(
+                &self.servers_scroll,
                 v_flex()
                     .id("managed-server-list")
-                    .flex_1()
-                    .min_h_0()
+                    .size_full()
+                    .min_w_0()
                     .overflow_y_scroll()
-                    .px_5()
+                    .track_scroll(&self.servers_scroll)
+                    .pl_5()
+                    .pr(px(16.) + Scrollbar::width())
                     .pb_5()
                     .gap_3()
+                    .when(all, |list| list.child(self.auto_update_settings(cx)))
                     .when(self.server_busy, |list| {
                         list.child(
                             div()
@@ -111,6 +118,60 @@ impl SettingsWindow {
                             })
                             .map(|server| self.server_card(server, cx)),
                     ),
+            ))
+    }
+
+    fn auto_update_settings(&self, cx: &Context<Self>) -> Div {
+        let selected = self.draft.lsp_update_interval_days;
+        let interval_label = |days| {
+            if days == 0 {
+                "不自动更新".into()
+            } else {
+                format!("每 {days} 天")
+            }
+        };
+        let view = cx.weak_entity();
+        crate::gui::component::panel::card(0xe5e7eb)
+            .child(
+                h_flex()
+                    .items_center()
+                    .gap_3()
+                    .child(
+                        div()
+                            .flex_1()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child("自动检查更新"),
+                    )
+                    .child(
+                        Button::new("lsp-auto-update-interval")
+                            .small()
+                            .label(interval_label(selected))
+                            .icon(gpui_kit::assets::IconName::ChevronDown)
+                            .disabled(self.saving || self.system_busy)
+                            .dropdown_menu(move |mut menu, _, _| {
+                                for days in [1, 3, 7, 14, 30, 0] {
+                                    let view = view.clone();
+                                    menu = menu.item(
+                                        PopupMenuItem::new(interval_label(days))
+                                            .checked(days == selected)
+                                            .on_click(move |_, _, cx| {
+                                                let _ = view.update(cx, |this, cx| {
+                                                    this.draft.lsp_update_interval_days = days;
+                                                    this.error = None;
+                                                    cx.notify();
+                                                });
+                                            }),
+                                    );
+                                }
+                                menu
+                            }),
+                    ),
+            )
+            .child(
+                div()
+                    .text_size(crate::gui::component::appearance::ui_text_size(12.))
+                    .text_color(crate::component::appearance::foreground(0x6b7280))
+                    .child("下次打开项目时生效。到达间隔后，启动时在后台检查已安装的语言服务器。"),
             )
     }
 

@@ -93,10 +93,3 @@ impl Element for CompletionPopup {
         }
     }
 }
-
-impl IntoElement for CompletionPopup {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}

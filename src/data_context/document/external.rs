@@ -98,6 +98,19 @@ impl DocumentContext {
         }
         removed
     }
+
+    pub(crate) fn discard(&self, path: &Path) -> bool {
+        let removed = self
+            .documents
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .remove(path)
+            .is_some();
+        if removed {
+            self.notify();
+        }
+        removed
+    }
     pub(crate) fn release_clean_silent(&self, path: &Path) -> bool {
         let removed = {
             let mut documents = self

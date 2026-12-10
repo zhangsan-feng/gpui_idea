@@ -29,6 +29,7 @@ pub(super) fn cached(directory: &Path) -> Option<Binary> {
     path.is_file().then_some(Binary {
         path,
         version: installed.version,
+        directory: directory.to_owned(),
         selection: installed.selection,
     })
 }

@@ -1,3 +1,4 @@
+mod completion;
 mod core;
 mod install;
 mod launch;
@@ -34,4 +35,5 @@ pub(super) const LANGUAGE: Language = Language {
     file_run: Some(run::SUPPORT),
     file_extensions: &["java"],
     code_package: Some(package::SUPPORT),
+    completion: completion::SUPPORT,
 };

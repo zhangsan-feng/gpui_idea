@@ -179,11 +179,3 @@ impl Element for DiagnosticPopup {
         }
     }
 }
-
-impl IntoElement for DiagnosticPopup {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}

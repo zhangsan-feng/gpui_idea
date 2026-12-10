@@ -39,7 +39,7 @@ impl LanguageServers {
                 ServerManagementAction::Delete { key, directory } => {
                     management::remove_version(&key, &directory, &inventory)?;
                 }
-                ServerManagementAction::CleanHistory => management::clean_history()?,
+                ServerManagementAction::CleanHistory => management::clean_history(&inventory)?,
                 ServerManagementAction::Select { key, directory } => {
                     management::select(&key, directory)?
                 }

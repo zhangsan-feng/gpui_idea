@@ -4,11 +4,15 @@ use anyhow::{Result, ensure};
 impl SettingsService {
     pub(super) fn parse_ignored_directories_core(&self, input: &str) -> Vec<String> {
         input
-            .split([';', '；', ',', '，', '\n', '\r'])
+            .split([';', '；'])
             .map(str::trim)
             .filter(|name| !name.is_empty())
             .map(str::to_owned)
             .collect()
+    }
+
+    pub(super) fn format_ignored_directories_core(&self, names: &[String]) -> String {
+        names.join(";")
     }
 
     pub(super) fn normalize_ignored_directories(&self, names: &mut Vec<String>) -> Result<()> {

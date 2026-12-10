@@ -15,6 +15,10 @@ pub fn initialize(log_dir: impl AsRef<Path>, date_format: &str) -> [WorkerGuard;
         .level(log::LevelFilter::Warn)
         .level_for("gpui_idea", log::LevelFilter::Info)
         .level_for(
+            "gpui_idea::application::completion::semantic",
+            log::LevelFilter::Debug,
+        )
+        .level_for(
             "gpui_idea::infrastructure::system_integration::file_associations",
             log::LevelFilter::Debug,
         )

@@ -15,8 +15,11 @@ impl Editor {
         let state = state.clone();
         let view = cx.weak_entity();
         let file = file.clone();
-        move |menu, _, cx| {
+        move |menu, window, cx| {
             use crate::gui::component::menu::{context_action, context_menu};
+            if !state.focus_handle(cx).is_focused(window) {
+                return menu;
+            }
             let menu = context_menu(menu).action_context(state.focus_handle(cx));
             let capabilities = state.read(cx).context_menu_capabilities();
             let runnable = DATA_CONTEXT

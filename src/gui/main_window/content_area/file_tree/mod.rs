@@ -23,6 +23,8 @@ pub(crate) fn init(cx: &mut gpui_kit::App) {
 
 pub(in crate::gui) struct State {
     search_window: Option<crate::gui::code_search_window::SearchWindowHandle>,
+    search_window_opening: bool,
+    pending_search_query: Option<String>,
     pub(in crate::gui) project_tree_scroll: UniformListScrollHandle,
     pub(in crate::gui) project_selection: HashSet<PathBuf>,
     pub(in crate::gui) active_selection: Option<PathBuf>,
@@ -53,6 +55,8 @@ pub(in crate::gui) fn init_component_data(
 ) -> State {
     State {
         search_window: None,
+        search_window_opening: false,
+        pending_search_query: None,
         project_tree_scroll: UniformListScrollHandle::new(),
         project_selection: HashSet::new(),
         active_selection: None,

@@ -3,9 +3,9 @@ mod external;
 mod popup;
 mod ui;
 
+use crate::application::completion::CompletionCandidate;
 use gpui_kit::component::input::EditorState;
 use gpui_kit::{Entity, EntityId, Global, ScrollHandle, Subscription, Task, WeakEntity};
-use lsp_types::CompletionItem;
 use std::collections::HashMap;
 
 #[derive(Default)]
@@ -17,7 +17,7 @@ pub(crate) struct CompletionDropdown {
     language: &'static str,
     path: std::path::PathBuf,
     cancellation: Option<tokio::sync::watch::Sender<bool>>,
-    items: Vec<CompletionItem>,
+    items: Vec<CompletionCandidate>,
     selected: usize,
     offset: usize,
     generation: u64,

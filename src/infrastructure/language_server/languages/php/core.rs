@@ -5,7 +5,7 @@ use std::path::Path;
 use tokio::process::Command;
 
 pub(in crate::infrastructure::language_server) fn configuration(_section: &str) -> Value {
-    json!({"completion": {"insertUseDeclaration": false, "triggerParameterHints": false}})
+    json!({"completion": {"insertUseDeclaration": true, "triggerParameterHints": false}})
 }
 pub(in crate::infrastructure::language_server) fn initialization_options(
     root: &std::path::Path,

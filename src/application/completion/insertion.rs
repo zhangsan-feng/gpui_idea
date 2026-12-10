@@ -1,4 +1,4 @@
-use lsp_types::{CompletionItem, CompletionItemKind, CompletionTextEdit, Position};
+use lsp_types::{CompletionItem, CompletionItemKind, CompletionTextEdit, Position, TextEdit};
 use ropey::{LineType, Rope};
 use std::ops::Range;
 
@@ -30,6 +30,60 @@ fn offset(text: &Rope, position: Position) -> Option<usize> {
 }
 
 pub(super) fn prepare(
+    mut item: CompletionItem,
+    text: &Rope,
+    cursor: usize,
+) -> Option<(CompletionItem, Option<Range<usize>>)> {
+    let additional = item.additional_text_edits.take();
+    let (mut item, selection) = prepare_primary(item, text, cursor);
+    let Some(mut edits) = additional.filter(|edits| !edits.is_empty()) else {
+        return Some((item, selection));
+    };
+    let primary = match item.text_edit.take()? {
+        CompletionTextEdit::Edit(edit) => edit,
+        CompletionTextEdit::InsertAndReplace(edit) => TextEdit::new(edit.replace, edit.new_text),
+    };
+    let primary_range = primary.range;
+    let primary_start = offset(text, primary_range.start)?;
+    let selection = selection.unwrap_or_else(|| {
+        let caret = primary_start + primary.new_text.len();
+        caret..caret
+    });
+    edits.push(primary);
+    edits.sort_by_key(|edit| (edit.range.start, edit.range.end));
+
+    // One replacement keeps the import and the selected completion in one undo step.
+    let start = edits.first()?.range.start;
+    let end = edits.last()?.range.end;
+    let start_byte = offset(text, start)?;
+    let mut next_byte = start_byte;
+    let mut replacement = String::new();
+    let mut caret = selection.clone();
+    let mut previous_start = None;
+    for edit in edits {
+        let from = offset(text, edit.range.start)?;
+        let to = offset(text, edit.range.end)?;
+        if from < next_byte || from > to || previous_start == Some(from) {
+            return None;
+        }
+        replacement.push_str(&text.slice(next_byte..from).to_string());
+        if edit.range == primary_range {
+            let new_start = start_byte + replacement.len();
+            caret = new_start + (selection.start - primary_start)
+                ..new_start + (selection.end - primary_start);
+        }
+        replacement.push_str(&edit.new_text);
+        next_byte = to;
+        previous_start = Some(from);
+    }
+    item.text_edit = Some(CompletionTextEdit::Edit(TextEdit::new(
+        lsp_types::Range::new(start, end),
+        replacement,
+    )));
+    Some((item, Some(caret)))
+}
+
+fn prepare_primary(
     mut item: CompletionItem,
     text: &Rope,
     cursor: usize,

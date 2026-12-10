@@ -21,6 +21,7 @@ impl CompletionDropdown {
             .overflow_y_scroll()
             .track_scroll(&self.scroll);
         for (index, item) in self.items.iter().enumerate() {
+            let item = &item.item;
             let keyword = item.kind == Some(CompletionItemKind::KEYWORD);
             let function = item.kind == Some(CompletionItemKind::FUNCTION);
             let prefix = item.filter_text.as_deref().unwrap_or_default();
@@ -152,7 +153,7 @@ impl CompletionDropdown {
                     .text_color(crate::component::appearance::foreground(0x818999))
                     .child("↑↓ 选择   Enter 插入   Esc 关闭")
                     .child(div().flex_1())
-                    .child("Ctrl+Space 提示"),
+                    .child("Alt+Enter 提示"),
             )
             .on_mouse_down_out(cx.listener(|this, _, _, cx| this.dismiss(cx)))
             .into_any_element()

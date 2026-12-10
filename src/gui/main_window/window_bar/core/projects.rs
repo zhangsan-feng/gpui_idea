@@ -21,16 +21,27 @@ impl WindowBar {
                 return;
             }
         }
-        match project_manager_window::open(mode, parent, cx) {
-            Ok(window) => {
-                self.state.project_windows.insert(mode, window);
-            }
-            Err(error) => self.send(crate::event_bus::gui_event::GuiEvent::BottomSidebar(
-                crate::gui::main_window::bottom_sidebar::Event::Notice(Some(format!(
-                    "无法打开项目窗口：{error:#}"
-                ))),
-            )),
+        if !self.state.opening_project_windows.insert(mode) {
+            return;
         }
+        let opening = project_manager_window::open(mode, parent, cx);
+        cx.spawn(async move |this, cx| {
+            let result = opening.await;
+            let _ = this.update(cx, |this, _| {
+                this.state.opening_project_windows.remove(&mode);
+                match result {
+                    Ok(window) => {
+                        this.state.project_windows.insert(mode, window);
+                    }
+                    Err(error) => this.send(crate::event_bus::gui_event::GuiEvent::BottomSidebar(
+                        crate::gui::main_window::bottom_sidebar::Event::Notice(Some(format!(
+                            "无法打开项目窗口：{error:#}"
+                        ))),
+                    )),
+                }
+            });
+        })
+        .detach();
     }
     pub(in crate::gui) fn open_recent_project(
         &mut self,
@@ -38,23 +49,6 @@ impl WindowBar {
         cx: &mut Context<WindowBar>,
     ) {
         if self.state.closing {
-            return;
-        }
-        if path
-            .to_string_lossy()
-            .trim_start_matches("\\\\?\\")
-            .eq_ignore_ascii_case(
-                crate::data_context::DATA_CONTEXT
-                    .project_root()
-                    .to_string_lossy()
-                    .trim_start_matches("\\\\?\\"),
-            )
-        {
-            self.send(crate::event_bus::gui_event::GuiEvent::BottomSidebar(
-                crate::gui::main_window::bottom_sidebar::Event::Notice(Some(
-                    "项目已在当前工作区打开".into(),
-                )),
-            ));
             return;
         }
         cx.spawn(async move |this, cx| {

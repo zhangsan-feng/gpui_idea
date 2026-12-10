@@ -184,11 +184,3 @@ impl Element for HoverPopup {
         }
     }
 }
-
-impl IntoElement for HoverPopup {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}

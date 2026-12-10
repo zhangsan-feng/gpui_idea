@@ -7,6 +7,7 @@ use gpui_kit::component::{
     button::{Button, ButtonCustomVariant, ButtonVariants as _},
     h_flex,
     input::Input,
+    scroll::Scrollbar,
     v_flex,
 };
 use gpui_kit::prelude::FluentBuilder as _;
@@ -20,6 +21,7 @@ impl ProjectManagerWindow {
         let theme = cx.theme();
         let mut view = v_flex()
             .size_full()
+            .min_h_0()
             .p_5()
             .gap_4()
             .bg(crate::component::appearance::background(0xf7f8fa))
@@ -57,9 +59,11 @@ impl ProjectManagerWindow {
                 .collect();
             let mut list = v_flex()
                 .id("recent-project-list")
-                .flex_1()
-                .min_h_0()
+                .size_full()
+                .min_w_0()
                 .overflow_y_scroll()
+                .track_scroll(&self.recent_projects_scroll)
+                .pr(Scrollbar::width() + px(4.))
                 .gap_3();
             for (index, project) in projects.iter().enumerate() {
                 let path = project.path.clone();
@@ -88,7 +92,7 @@ impl ProjectManagerWindow {
                         .border_color(crate::component::appearance::border(0xfecaca))
                         .label("删除")
                         .icon(IconName::Trash)
-                        .tooltip("路径不存在，点击移除此最近项目记录")
+                        .tooltip("路径不存在，移除记录并清理本地数据")
                         .disabled(self.busy)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.forget_project(remove_path.clone(), cx)
@@ -111,6 +115,7 @@ impl ProjectManagerWindow {
                     h_flex()
                         .id(("recent-project-row", index))
                         .w_full()
+                        .flex_shrink_0()
                         .min_h(px(84.))
                         .items_center()
                         .p_4()
@@ -224,7 +229,7 @@ impl ProjectManagerWindow {
                                     )
                                     .small()
                                     .icon(IconName::Trash)
-                                    .tooltip("移除记录，保留项目文件")
+                                    .tooltip("移除记录并清理本地数据，保留项目源文件")
                                     .disabled(self.busy)
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.forget_project(manage_remove_path.clone(), cx)
@@ -306,7 +311,10 @@ impl ProjectManagerWindow {
                                 .child("快速返回最近使用的项目"),
                         ),
                 )
-                .child(list);
+                .child(crate::gui::component::scroll::vertical_scroll_view(
+                    &self.recent_projects_scroll,
+                    list,
+                ));
         }
         view = view
             .when_some(self.error.clone(), |view, error| {

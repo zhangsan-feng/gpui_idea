@@ -20,7 +20,8 @@ impl Session {
             stopping,
             inventory.clone(),
             server_id,
-        );
+        )
+        .for_launch();
         let prepared = tokio::task::spawn_blocking(move || {
             launch::spawn(&root_path, &family_name, &preparation)
         })
@@ -139,6 +140,8 @@ impl Session {
             sync_kind: 1,
             save_include_text: false,
             completion_supported: false,
+            completion_resolve_supported: false,
+            server_id,
             definition_supported: false,
             type_definition_supported: false,
             hover_supported: false,
@@ -165,7 +168,8 @@ impl Session {
                         "workspace":{"configuration":true,"workspaceFolders":true,
                             "didChangeWatchedFiles":{"dynamicRegistration":true}},
                         "textDocument":{
-                            "completion":{"completionItem":{"snippetSupport":true,"insertReplaceSupport":true}},
+                            "completion":{"completionItem":{"snippetSupport":true,"insertReplaceSupport":true,
+                                "resolveSupport":{"properties":["additionalTextEdits","documentation"]}}},
                             "definition":{"linkSupport":true},
                             "typeDefinition":{"linkSupport":true},
                             "hover":{"contentFormat":["markdown","plaintext"]},
@@ -222,6 +226,10 @@ impl Session {
                 .is_some_and(|value| value == &Value::Bool(true) || value.is_object())
         };
         session.completion_supported = supports("completionProvider");
+        session.completion_resolve_supported = capabilities
+            .pointer("/capabilities/completionProvider/resolveProvider")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         session.definition_supported = supports("definitionProvider");
         session.type_definition_supported = supports("typeDefinitionProvider");
         session.hover_supported = supports("hoverProvider");

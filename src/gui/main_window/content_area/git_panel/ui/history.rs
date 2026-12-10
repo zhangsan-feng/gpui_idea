@@ -1,5 +1,4 @@
 use super::*;
-use crate::gui::main_window::content_area::bottom_panel::BottomPanel;
 use gpui_kit::component::{
     button::{Button, ButtonVariants},
     input::Input,
@@ -7,7 +6,7 @@ use gpui_kit::component::{
     scroll::{Scrollbar, ScrollbarMode},
 };
 
-impl BottomPanel {
+impl GitPanel {
     pub(super) fn git_navigation(&self, cx: &mut Context<Self>) -> Div {
         let count = DATA_CONTEXT.project.git().changes.len();
         h_flex()

@@ -24,7 +24,7 @@ const TAB_TEXT: u32 = 0xd65360;
 const SOURCE_TAB_TEXT: u32 = 0x2563eb;
 const SOURCE_TAB_BG: u32 = 0xfff7e6;
 const SOURCE_TAB_HOVER: u32 = 0xffefcc;
-const TAB_INDICATOR: u32 = 0xaaaabb;
+const TAB_CLOSE_ICON: u32 = 0xaaaabb;
 const TAB_HOVER: u32 = 0xf7f7fa;
 
 impl Editor {
@@ -224,6 +224,7 @@ impl Editor {
                 .readonly(
                     self.peer_window_bar(cx).read(cx).state.closing
                         || self.state.external_source_files.contains(file)
+                        || self.is_renaming_temporary_file(file, cx)
                         || self
                             .peer_file_tree(cx)
                             .read(cx)

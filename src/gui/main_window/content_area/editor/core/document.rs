@@ -82,6 +82,7 @@ impl Editor {
     pub(super) fn can_select_file(&self, file: &ProjectFile, cx: &gpui_kit::App) -> bool {
         !self.peer_window_bar(cx).read(cx).state.closing
             && !self.peer_window_bar(cx).read(cx).state.close_prompt_open
+            && !self.is_renaming_temporary_file(file, cx)
             && !self
                 .peer_file_tree(cx)
                 .read(cx)

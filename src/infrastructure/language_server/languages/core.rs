@@ -71,6 +71,68 @@ pub(in crate::infrastructure::language_server) fn download_release(
     (download(server)?.release)(stage, version, context)
 }
 
+pub(in crate::infrastructure::language_server) fn has_completion_supplement(family: &str) -> bool {
+    get(family).ok().is_some_and(|language| {
+        language
+            .completion
+            .as_ref()
+            .is_some_and(|support| support.supplement.is_some())
+    })
+}
+
+pub(in crate::infrastructure::language_server) fn should_auto_trigger_completion(
+    family: &str,
+    line_before: &str,
+) -> bool {
+    get(family).ok().is_some_and(|language| {
+        language
+            .completion
+            .as_ref()
+            .and_then(|support| support.auto_trigger)
+            .is_some_and(|trigger| trigger(line_before))
+    })
+}
+
+pub(in crate::infrastructure::language_server) fn supplement_completions(
+    family: &str,
+    text: &str,
+    position: lsp_types::Position,
+    language: &'static str,
+    response: &mut lsp_types::CompletionResponse,
+) {
+    let Ok(spec) = get(family) else {
+        return;
+    };
+    let Some(supplement) = spec
+        .completion
+        .as_ref()
+        .and_then(|support| support.supplement)
+    else {
+        return;
+    };
+    let context = super::CompletionContext {
+        text,
+        position,
+        language,
+    };
+    let items = match response {
+        lsp_types::CompletionResponse::Array(items) => items,
+        lsp_types::CompletionResponse::List(list) => &mut list.items,
+    };
+    let before = items.len();
+    supplement(&context, items);
+    let added = items.len().saturating_sub(before);
+    if added > 0 {
+        tracing::debug!(
+            family,
+            language,
+            added,
+            total = items.len(),
+            "language server supplemental completions added"
+        );
+    }
+}
+
 impl Language {
     pub(in crate::infrastructure::language_server) fn supports_file(&self, path: &Path) -> bool {
         path.extension()

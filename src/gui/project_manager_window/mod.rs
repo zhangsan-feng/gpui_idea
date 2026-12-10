@@ -6,7 +6,9 @@ mod ui;
 use crate::gui::component::path::display_path;
 pub(crate) use external::open;
 use gpui_kit::component::input::InputState;
-use gpui_kit::{AppContext as _, Context, Entity, IntoElement, Render, Subscription, Window};
+use gpui_kit::{
+    AppContext as _, Context, Entity, IntoElement, Render, ScrollHandle, Subscription, Window,
+};
 
 #[derive(Clone, Copy, Eq, PartialEq, Hash)]
 pub(crate) enum ProjectWindowKind {
@@ -27,6 +29,8 @@ impl ProjectWindowKind {
 struct ProjectManagerWindow {
     mode: ProjectWindowKind,
     directory: Entity<InputState>,
+    recent_projects_scroll: ScrollHandle,
+    create_form_scroll: ScrollHandle,
     busy: bool,
     error: Option<String>,
     status: Option<String>,
@@ -54,6 +58,8 @@ impl ProjectManagerWindow {
                         display_path(initial)
                     })
             }),
+            recent_projects_scroll: ScrollHandle::new(),
+            create_form_scroll: ScrollHandle::new(),
             busy: false,
             error: None,
             status: None,
@@ -117,6 +123,7 @@ impl ProjectManagerWindow {
         .detach();
     }
 }
+
 impl Render for ProjectManagerWindow {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         use gpui_kit::ParentElement as _;

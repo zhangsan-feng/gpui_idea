@@ -1,5 +1,15 @@
 use super::*;
 impl Editor {
+    pub(super) fn is_renaming_temporary_file(&self, file: &ProjectFile, cx: &App) -> bool {
+        self.workspace.upgrade().is_some_and(|workspace| {
+            workspace
+                .read(cx)
+                .right_sidebar
+                .read(cx)
+                .is_renaming_file(&file.path(DATA_CONTEXT.project_root()), cx)
+        })
+    }
+
     pub(super) fn send(&self, event: crate::event_bus::gui_event::GuiEvent) {
         crate::event_bus::EVENT_BUS
             .gui_event
