@@ -100,7 +100,7 @@ impl FileTree {
         self.rebuild_tree();
         if let Some(index) = self.state.tree_rows.iter().position(|row| match row {
             TreeRow::InlineFile(_) => !rename,
-            TreeRow::Entry(entry, _) => rename && entry.relative_path == source,
+            TreeRow::Entry(entry, _, _) => rename && entry.relative_path == source,
             _ => false,
         }) {
             self.state

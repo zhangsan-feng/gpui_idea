@@ -12,13 +12,8 @@ pub(crate) async fn resolve(
     super::core::resolve(path, text, selection, cursor, cancelled).await
 }
 
-pub(crate) fn has_bracket_candidate(
-    text: &Rope,
-    selection: &Range<usize>,
-    cursor: usize,
-    visible: &Range<usize>,
-) -> bool {
-    super::brackets::has_candidate(text, selection, cursor, visible)
+pub(crate) fn has_bracket_candidate(text: &Rope, selection: &Range<usize>, cursor: usize) -> bool {
+    super::brackets::has_candidate(text, selection, cursor)
 }
 
 pub(crate) async fn resolve_brackets(
@@ -26,8 +21,7 @@ pub(crate) async fn resolve_brackets(
     text: Rope,
     selection: Range<usize>,
     cursor: usize,
-    visible: Range<usize>,
     cancelled: tokio::sync::watch::Receiver<bool>,
 ) -> Result<Option<[Range<usize>; 2]>> {
-    super::brackets::resolve(path, text, selection, cursor, visible, cancelled).await
+    super::brackets::resolve(path, text, selection, cursor, cancelled).await
 }

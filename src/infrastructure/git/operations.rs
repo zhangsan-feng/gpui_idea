@@ -3,7 +3,7 @@ use crate::domain::git::GitAction;
 use anyhow::{Result, ensure};
 use std::path::{Path, PathBuf};
 
-fn file_argument(path: &Path) -> Result<&str> {
+pub(super) fn file_argument(path: &Path) -> Result<&str> {
     ensure!(
         !path.as_os_str().is_empty()
             && path
@@ -28,6 +28,10 @@ pub(super) async fn operate(root: PathBuf, action: GitAction) -> Result<String> 
             description,
             paths,
         } => {
+            ensure!(
+                !super::merge::in_progress(&root).await?,
+                "请先完成或中止正在进行的合并"
+            );
             ensure!(!summary.trim().is_empty(), "请输入提交摘要");
             ensure!(!paths.is_empty(), "请选择要提交的文件");
             let mut input = Vec::new();
@@ -74,6 +78,7 @@ pub(super) async fn operate(root: PathBuf, action: GitAction) -> Result<String> 
             ));
         }
         GitAction::Push => return super::sync::push(&root).await,
+        GitAction::Merge { action, .. } => return super::merge::operate(&root, action).await,
         GitAction::UpdateFromRemote => run(&root, &["pull", "--ff-only"]).await?,
         GitAction::Switch(branch) => {
             validate_branch(&root, &branch).await?;

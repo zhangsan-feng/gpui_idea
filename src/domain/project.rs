@@ -25,10 +25,32 @@ pub struct ContentMatch {
     pub preview: String,
 }
 
+#[derive(Clone)]
+pub struct ContentSearchHit {
+    pub location: ContentMatch,
+    pub(crate) offset: usize,
+    pub(crate) file_hash: u64,
+}
+
+pub(crate) struct ContentReplace {
+    pub query: String,
+    pub replacement: String,
+    pub target: Option<ContentSearchHit>,
+}
+
+#[derive(Default)]
+pub(crate) struct ContentReplaceOutcome {
+    pub replacements: usize,
+    pub changed_paths: Vec<PathBuf>,
+    pub skipped: usize,
+    pub first_error: Option<String>,
+    pub truncated: bool,
+}
+
 #[derive(Clone, Default)]
 pub struct ContentSearchDataContextSnapshot {
     pub request: u64,
-    pub matches: Vec<ContentMatch>,
+    pub matches: Vec<ContentSearchHit>,
     pub truncated: bool,
     pub error: Option<String>,
 }

@@ -1,5 +1,7 @@
 use crate::{
+    application::APPLICATION,
     data_context::DATA_CONTEXT,
+    domain::file_tree::FileTreeSource,
     event_bus::gui_event::GuiEvent,
     gui::main_window::{ProjectFile, file_tree::FileTree, left_sidebar, window_bar},
 };
@@ -13,16 +15,23 @@ impl FileTree {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !DATA_CONTEXT.has_project() {
+        let absolute = file.path(DATA_CONTEXT.project_root());
+        let Some(source) = APPLICATION.project.file_tree_source(&absolute) else {
+            return;
+        };
+        self.send(GuiEvent::LeftSidebar(left_sidebar::Event::OpenProjectPanel));
+        if source != FileTreeSource::Project {
+            self.reveal_library(source, absolute, cx);
+            self.state.project_tree_focus.focus(window, cx);
             return;
         }
-        let absolute = file.path(DATA_CONTEXT.project_root());
         let Ok(path) = absolute.strip_prefix(DATA_CONTEXT.project_root()) else {
             return;
         };
         let path = path.to_owned();
         tracing::info!(file = %path.display(), "revealing editor file in project tree");
-        self.send(GuiEvent::LeftSidebar(left_sidebar::Event::OpenProjectPanel));
+        self.state.library_focused = false;
+        self.state.library_selection = None;
         self.state.pending_reveal = Some(path.clone());
         self.state.project_selection.clear();
         self.state.project_selection.insert(path.clone());
@@ -48,7 +57,7 @@ impl FileTree {
             return;
         };
         let Some(index) = self.state.tree_rows.iter().position(|row| {
-            matches!(row, super::super::TreeRow::Entry(entry, _) if &entry.relative_path == path)
+            matches!(row, super::super::TreeRow::Entry(entry, _, FileTreeSource::Project) if &entry.relative_path == path)
         }) else {
             return;
         };

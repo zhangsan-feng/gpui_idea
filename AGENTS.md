@@ -2,6 +2,7 @@
 ## 项目约束
 禁止编写superpowers 的计划 禁止使用computer use 除非用户本次会话指定使用
 禁止修改READNE.md 除非用户本次会话明确说明修改
+禁止编译除了debug 和 release得版本 不允许修改编译得文件名字
 不要编写测试用例这是gui 项目 单例测试不出整体问题
 
 UI 样式参考 [Tailwind CSS](https://tailwindcss.com/)

@@ -1,6 +1,6 @@
 use super::GitPanel;
 use crate::application::{APPLICATION, lifecycle::run_application};
-use crate::domain::git::GitAction;
+use crate::domain::git::{GitAction, GitMergeAction};
 use gpui_kit::{Context, Window};
 use std::path::PathBuf;
 
@@ -76,6 +76,13 @@ impl GitPanel {
         }
         let committed = matches!(action, GitAction::Commit { .. });
         let pushed = matches!(action, GitAction::Push);
+        let started_merge = matches!(
+            action,
+            GitAction::Merge {
+                action: GitMergeAction::Start { .. },
+                ..
+            }
+        );
         let show_result = committed || pushed;
         self.state.git_busy = true;
         self.state.git_commit_running = show_result;
@@ -137,7 +144,15 @@ impl GitPanel {
                 } else {
                     this.state.git_feedback = Some(feedback);
                 }
-                if this.state.git_history_selected {
+                if started_merge
+                    && crate::data_context::DATA_CONTEXT
+                        .project
+                        .git()
+                        .merge_in_progress
+                {
+                    this.state.git_show_commit_result = false;
+                    this.set_git_history(false, cx);
+                } else if this.state.git_history_selected {
                     this.set_git_history(true, cx);
                 }
                 cx.notify();

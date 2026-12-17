@@ -19,7 +19,7 @@ struct FileTreeState {
 }
 
 impl FileTreeContext {
-    pub(super) fn new() -> Self {
+    pub(in crate::data_context) fn new() -> Self {
         Self {
             state: Mutex::new(FileTreeState::default()),
         }

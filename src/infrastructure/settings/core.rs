@@ -1,4 +1,4 @@
-use crate::domain::settings::GeneralSettings;
+use crate::domain::settings::{GeneralSettings, MIN_FONT_SIZE};
 use anyhow::{Context as _, Result};
 use std::fs::{File, OpenOptions};
 
@@ -8,7 +8,13 @@ fn path() -> std::path::PathBuf {
 
 pub(super) fn load() -> Result<GeneralSettings> {
     match std::fs::read(path()) {
-        Ok(bytes) => serde_json::from_slice(&bytes).context("设置文件格式无效"),
+        Ok(bytes) => {
+            let mut value: GeneralSettings =
+                serde_json::from_slice(&bytes).context("设置文件格式无效")?;
+            value.appearance.ui_size = value.appearance.ui_size.max(MIN_FONT_SIZE);
+            value.appearance.editor_size = value.appearance.editor_size.max(MIN_FONT_SIZE);
+            Ok(value)
+        }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Default::default()),
         Err(error) => Err(error).context("无法读取设置"),
     }

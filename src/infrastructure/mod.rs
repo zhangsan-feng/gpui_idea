@@ -20,7 +20,7 @@ mod terminal;
 // File-management capabilities are exposed through INFRASTRUCTURE.filesystem.
 #[allow(dead_code)]
 mod filesystem;
-pub(crate) use filesystem::{FileSubscription, LocalChangeGuard};
+pub(crate) use filesystem::{FileSubscription, LocalChangeGuard, try_run_elevated_save_from_args};
 
 use std::sync::{LazyLock, OnceLock};
 

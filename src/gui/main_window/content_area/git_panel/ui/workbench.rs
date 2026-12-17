@@ -25,12 +25,12 @@ impl GitPanel {
             .border_b_1()
             .border_color(crate::component::appearance::border(BORDER))
             .child(icon(IconName::GitBranch, 16., ACCENT))
-            .child(self.git_branch_selector(unavailable, cx))
+            .child(self.git_branch_selector(unavailable || snapshot.merge_in_progress, cx))
             .child(
                 Button::new("git-create-window")
                     .small()
                     .label("创建…")
-                    .disabled(busy || !DATA_CONTEXT.has_project())
+                    .disabled(busy || !DATA_CONTEXT.has_project() || snapshot.merge_in_progress)
                     .on_click(
                         cx.listener(|this, _, window, cx| this.show_git_create_branch(window, cx)),
                     ),
@@ -40,11 +40,14 @@ impl GitPanel {
                     .small()
                     .icon(IconName::RefreshCw)
                     .label("从远程拉取")
-                    .disabled(unavailable || snapshot.is_detached)
+                    .disabled(unavailable || snapshot.is_detached || snapshot.merge_in_progress)
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.git_action(GitAction::UpdateFromRemote, window, cx)
                     })),
             )
+            .when(!snapshot.merge_in_progress, |bar| {
+                bar.child(self.git_merge_selector(&snapshot, unavailable, cx))
+            })
             .child(div().flex_1())
             .when(busy, |bar| {
                 bar.child(
@@ -96,6 +99,9 @@ impl GitPanel {
             .size_full()
             .min_h_0()
             .child(toolbar)
+            .when(snapshot.merge_in_progress, |view| {
+                view.child(self.git_merge_controls(&snapshot, unavailable, cx))
+            })
             .when_some(snapshot.error.clone(), |view, error| {
                 view.child(
                     div()

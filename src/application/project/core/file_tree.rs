@@ -1,14 +1,91 @@
 use super::super::ProjectService;
 use crate::{
     data_context::DATA_CONTEXT,
-    domain::file_tree::{FileTreeOperation, FileTreeOutcome, ProjectClipboard},
-    domain::project::DirectoryDataContextSnapshot,
+    domain::file_tree::{FileTreeOperation, FileTreeOutcome, FileTreeSource, ProjectClipboard},
+    domain::project::{DirectoryDataContextSnapshot, ProjectEntry},
     infrastructure::INFRASTRUCTURE,
 };
-use anyhow::{Result, bail};
-use std::path::{Component, Path};
+use anyhow::{Context as _, Result, bail};
+use std::path::{Component, Path, PathBuf};
 
 impl ProjectService {
+    pub(in crate::application::project) async fn load_package_directory(
+        &self,
+        source: FileTreeSource,
+        path: PathBuf,
+    ) -> Result<()> {
+        let project = DATA_CONTEXT.require_project_root()?;
+        let store = DATA_CONTEXT.file_tree(source);
+        if path.as_os_str().is_empty() {
+            let libraries = INFRASTRUCTURE
+                .projects
+                .libraries(project.to_owned(), source)
+                .await;
+            let entries = tokio::task::spawn_blocking(move || {
+                libraries
+                    .roots
+                    .into_iter()
+                    .filter_map(|entry| {
+                        let metadata = std::fs::metadata(&entry.path).ok()?;
+                        (entry.path.is_absolute() && (metadata.is_dir() || metadata.is_file()))
+                            .then_some(ProjectEntry {
+                                relative_path: entry.path,
+                                name: entry.name,
+                                is_directory: metadata.is_dir(),
+                                is_link: false,
+                                is_code_package: false,
+                                runnable: false,
+                            })
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .await?;
+            store.set_directory(
+                path,
+                DirectoryDataContextSnapshot {
+                    entries: entries.into(),
+                    error: (!libraries.errors.is_empty()).then(|| libraries.errors.join("；")),
+                },
+            );
+            return Ok(());
+        }
+        let _permit = self.reads.acquire().await?;
+        let root = store
+            .library_root_for_path(&path)
+            .context("目录不在当前项目的外部库中")?;
+        let relative = path.strip_prefix(&root)?.to_owned();
+        let result = INFRASTRUCTURE
+            .filesystem
+            .list_directory(root.clone(), relative)
+            .await;
+        let (snapshot, result) = match result {
+            Ok(mut entries) => {
+                for entry in &mut entries {
+                    entry.relative_path = root.join(&entry.relative_path);
+                }
+                (
+                    DirectoryDataContextSnapshot {
+                        entries: entries.into(),
+                        error: None,
+                    },
+                    Ok(()),
+                )
+            }
+            Err(error) => {
+                tracing::warn!(?source, directory = %path.display(), %error, "package directory load failed");
+                (
+                    DirectoryDataContextSnapshot {
+                        entries: Default::default(),
+                        error: Some(format!("{error:#}")),
+                    },
+                    Err(error),
+                )
+            }
+        };
+        store.set_directory(path, snapshot);
+        result
+    }
+
     // Explicit row edits publish immediately; native watcher batches stay periodic.
     pub(in crate::application::project) async fn refresh_local_directories(
         &self,
@@ -140,7 +217,11 @@ impl ProjectService {
                 let change = files
                     .begin_gui_file_change(root.clone(), vec![path.clone()])
                     .await?;
-                change.finish(files.create_file(root.clone(), path.clone(), Vec::new()).await)?;
+                change.finish(
+                    files
+                        .create_file(root.clone(), path.clone(), Vec::new())
+                        .await,
+                )?;
                 self.refresh_local_directories(&[&directory], None).await;
                 self.notify_lsp_tree_changes(&root, &[path.as_path()]);
                 tracing::info!(path = %path.display(), "project file created");

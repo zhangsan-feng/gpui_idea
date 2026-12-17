@@ -2,6 +2,14 @@ use super::{ProjectStore, core};
 use anyhow::Result;
 use std::{collections::HashSet, fs::File, path::PathBuf};
 impl ProjectStore {
+    pub(crate) async fn libraries(
+        &self,
+        root: PathBuf,
+        source: crate::domain::file_tree::FileTreeSource,
+    ) -> crate::domain::file_tree::ProjectLibraries {
+        super::libraries::discover(&root, source).await
+    }
+
     pub(crate) async fn directory_exists(&self, path: PathBuf) -> Result<bool> {
         Ok(tokio::task::spawn_blocking(move || core::directory_exists(&path)).await?)
     }

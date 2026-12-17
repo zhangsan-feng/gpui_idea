@@ -110,11 +110,15 @@ impl Editor {
         let absolute_path_file = file.clone();
         let split_file = file.clone();
         let view = cx.weak_entity();
-        let in_project = DATA_CONTEXT.has_project()
-            && file
-                .path(DATA_CONTEXT.project_root())
-                .starts_with(DATA_CONTEXT.project_root());
-        let can_reveal = in_project && !external_source;
+        let absolute = file.path(DATA_CONTEXT.project_root());
+        let in_project =
+            DATA_CONTEXT.has_project() && absolute.starts_with(DATA_CONTEXT.project_root());
+        let can_reveal = crate::application::APPLICATION
+            .project
+            .file_tree_source(&absolute)
+            .is_some_and(|source| {
+                !external_source || source != crate::domain::file_tree::FileTreeSource::Project
+            });
         let label = self.editor_tab_label(file);
         let path = file.relative_path().to_string_lossy().into_owned();
         let tooltip_path = if external_source {

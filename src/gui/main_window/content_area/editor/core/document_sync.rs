@@ -38,6 +38,7 @@ impl Editor {
             }
             if snapshot.dirty()
                 || snapshot.saving
+                || self.state.loading_files.contains(&file)
                 || self.state.editor_revisions.get(&file) == Some(&snapshot.revision)
                 || !self.state.syncing_editors.insert(file.clone())
             {

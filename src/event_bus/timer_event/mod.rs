@@ -28,6 +28,7 @@ pub(crate) enum TimerEvent {
     SaveFile {
         id: u64,
         document: Arc<DocumentDataContextSnapshot>,
+        elevated: bool,
         completion: oneshot::Sender<Result<Arc<[u8]>>>,
     },
     ExcludeGuiFileChange {

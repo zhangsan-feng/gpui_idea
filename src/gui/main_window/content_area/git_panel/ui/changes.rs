@@ -18,12 +18,7 @@ impl GitPanel {
             .filter(|file| !self.state.git_excluded.contains(&file.path))
             .count();
         let all_selected = selected > 0 && selected == snapshot.changes.len();
-        let conflicts = snapshot.changes.iter().any(|file| {
-            file.index == 'U'
-                || file.worktree == 'U'
-                || (file.index == 'A' && file.worktree == 'A')
-                || (file.index == 'D' && file.worktree == 'D')
-        });
+        let conflicts = snapshot.changes.iter().any(|file| file.is_conflicted());
         v_flex()
             .size_full()
             .min_w_0()
@@ -44,7 +39,11 @@ impl GitPanel {
                         Checkbox::new("git-select-all-files")
                             .checked(all_selected)
                             .label(format!("{} 个改动文件", snapshot.changes.len()))
-                            .disabled(unavailable || snapshot.changes.is_empty())
+                            .disabled(
+                                unavailable
+                                    || snapshot.merge_in_progress
+                                    || snapshot.changes.is_empty(),
+                            )
                             .on_click(cx.listener(|this, checked: &bool, _, cx| {
                                 let snapshot = DATA_CONTEXT.project.git();
                                 if *checked {
@@ -90,12 +89,10 @@ impl GitPanel {
                             .children(snapshot.changes.iter().map(|file| {
                                 let path = file.path.clone();
                                 let toggle_path = path.clone();
-                                let ignore_menu =
-                                    self.git_ignore_menu(path.clone(), unavailable, cx);
                                 let checked = !self.state.git_excluded.contains(&path);
                                 let active = self.state.git_diff_key
                                     == format!("worktree:false:{}", path.display());
-                                let (symbol, color) = if file.index == 'U' || file.worktree == 'U' {
+                                let (symbol, color) = if file.is_conflicted() {
                                     (IconName::Circle, 0xc42b35)
                                 } else if file.worktree == 'D'
                                     || (file.index == 'D' && file.worktree == ' ')
@@ -106,7 +103,7 @@ impl GitPanel {
                                 } else {
                                     (IconName::Circle, 0xb58b00)
                                 };
-                                h_flex()
+                                let row = h_flex()
                                     .id(SharedString::from(format!(
                                         "git-change-{}",
                                         path.display()
@@ -130,7 +127,7 @@ impl GitPanel {
                                             path.display()
                                         )))
                                         .checked(checked)
-                                        .disabled(unavailable)
+                                        .disabled(unavailable || snapshot.merge_in_progress)
                                         .on_click(
                                             cx.listener(move |this, value: &bool, _, cx| {
                                                 cx.stop_propagation();
@@ -164,8 +161,25 @@ impl GitPanel {
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.state.git_show_commit_result = false;
                                         this.select_git_diff(path.clone(), false, None, cx)
-                                    }))
-                                    .context_menu(ignore_menu)
+                                    }));
+                                if snapshot.merge_in_progress && file.is_conflicted() {
+                                    row.context_menu(self.git_merge_file_menu(
+                                        snapshot.root.clone(),
+                                        file.path.clone(),
+                                        !unavailable,
+                                        cx,
+                                    ))
+                                    .into_any_element()
+                                } else if snapshot.merge_in_progress {
+                                    row.into_any_element()
+                                } else {
+                                    row.context_menu(self.git_ignore_menu(
+                                        file.path.clone(),
+                                        unavailable,
+                                        cx,
+                                    ))
+                                    .into_any_element()
+                                }
                             })),
                     )
                     .child(
@@ -173,58 +187,69 @@ impl GitPanel {
                             .mode(ScrollbarMode::Always),
                     ),
             )
-            .child(
-                v_flex()
-                    .flex_shrink_0()
-                    .p_2()
-                    .gap_2()
-                    .border_t_1()
-                    .border_color(crate::component::appearance::border(BORDER))
-                    .child(
-                        Input::new(&self.state.git_summary)
-                            .small()
-                            .disabled(unavailable),
-                    )
-                    .child(
-                        Textarea::new(&self.state.git_message)
-                            .small()
-                            .disabled(unavailable),
-                    )
-                    .child(
-                        Button::new("git-commit-selected")
-                            .primary()
-                            .small()
-                            .w_full()
-                            .label(format!("提交 {selected} 个文件到 {}", snapshot.branch))
-                            .disabled(
-                                unavailable
-                                    || snapshot.is_detached
-                                    || conflicts
-                                    || selected == 0
-                                    || self.state.git_summary.read(cx).value().trim().is_empty(),
-                            )
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                let snapshot = DATA_CONTEXT.project.git();
-                                let paths = snapshot
-                                    .changes
-                                    .iter()
-                                    .filter(|file| !this.state.git_excluded.contains(&file.path))
-                                    .map(|file| file.path.clone())
-                                    .collect();
-                                let summary = this.state.git_summary.read(cx).value().to_string();
-                                let description =
-                                    this.state.git_message.read(cx).value().to_string();
-                                this.git_action(
-                                    GitAction::Commit {
-                                        summary,
-                                        description,
-                                        paths,
-                                    },
-                                    window,
-                                    cx,
-                                );
-                            })),
-                    ),
-            )
+            .when(!snapshot.merge_in_progress, |view| {
+                view.child(
+                    v_flex()
+                        .flex_shrink_0()
+                        .p_2()
+                        .gap_2()
+                        .border_t_1()
+                        .border_color(crate::component::appearance::border(BORDER))
+                        .child(
+                            Input::new(&self.state.git_summary)
+                                .small()
+                                .disabled(unavailable),
+                        )
+                        .child(
+                            Textarea::new(&self.state.git_message)
+                                .small()
+                                .disabled(unavailable),
+                        )
+                        .child(
+                            Button::new("git-commit-selected")
+                                .primary()
+                                .small()
+                                .w_full()
+                                .label(format!("提交 {selected} 个文件到 {}", snapshot.branch))
+                                .disabled(
+                                    unavailable
+                                        || snapshot.is_detached
+                                        || conflicts
+                                        || selected == 0
+                                        || self
+                                            .state
+                                            .git_summary
+                                            .read(cx)
+                                            .value()
+                                            .trim()
+                                            .is_empty(),
+                                )
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    let snapshot = DATA_CONTEXT.project.git();
+                                    let paths = snapshot
+                                        .changes
+                                        .iter()
+                                        .filter(|file| {
+                                            !this.state.git_excluded.contains(&file.path)
+                                        })
+                                        .map(|file| file.path.clone())
+                                        .collect();
+                                    let summary =
+                                        this.state.git_summary.read(cx).value().to_string();
+                                    let description =
+                                        this.state.git_message.read(cx).value().to_string();
+                                    this.git_action(
+                                        GitAction::Commit {
+                                            summary,
+                                            description,
+                                            paths,
+                                        },
+                                        window,
+                                        cx,
+                                    );
+                                })),
+                        ),
+                )
+            })
     }
 }

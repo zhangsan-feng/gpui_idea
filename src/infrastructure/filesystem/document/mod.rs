@@ -1,15 +1,16 @@
 mod core;
+mod elevated;
+mod encoding;
 mod external;
 use crate::domain::document::DocumentDataContextSnapshot;
-pub use external::{read, save};
+pub(crate) use elevated::{can_elevate_save, try_run_elevated_save_from_args};
+pub use external::{read, save, save_elevated};
 
 const BUFFER_SIZE: usize = 64 * 1024;
 
 struct TextDecoder {
     builder: ropey::RopeBuilder,
     initial_text: String,
-    at_start: bool,
-    bom: bool,
     pending_cr: bool,
     lf_count: usize,
     crlf_count: usize,

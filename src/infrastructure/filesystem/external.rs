@@ -46,6 +46,18 @@ impl FileSystem {
         })
         .await
     }
+    pub(crate) async fn replace_content(
+        &self,
+        root: PathBuf,
+        edit: crate::domain::project::ContentReplace,
+        can_write: impl Fn(&Path) -> bool + Send + 'static,
+    ) -> Result<crate::domain::project::ContentReplaceOutcome> {
+        let filter = self.directory_filter();
+        core::run("content_replace", PathBuf::new(), move || {
+            core::replace_content(&root, edit, &filter, can_write)
+        })
+        .await
+    }
     pub(crate) async fn copy_destination(
         &self,
         root: PathBuf,
@@ -245,7 +257,15 @@ impl FileSystem {
         root: PathBuf,
         path: PathBuf,
     ) -> Result<super::document::LoadedFile> {
-        super::document::read(root, path).await
+        self.read_document_with_encoding(root, path, None).await
+    }
+    pub(crate) async fn read_document_with_encoding(
+        &self,
+        root: PathBuf,
+        path: PathBuf,
+        encoding_override: Option<&'static encoding_rs::Encoding>,
+    ) -> Result<super::document::LoadedFile> {
+        super::document::read(root, path, encoding_override).await
     }
     pub async fn save_document(
         &self,
@@ -253,5 +273,15 @@ impl FileSystem {
         document: Arc<crate::domain::document::DocumentDataContextSnapshot>,
     ) -> Result<Arc<[u8]>> {
         super::document::save(root, document).await
+    }
+    pub async fn save_document_elevated(
+        &self,
+        root: PathBuf,
+        document: Arc<crate::domain::document::DocumentDataContextSnapshot>,
+    ) -> Result<Arc<[u8]>> {
+        super::document::save_elevated(root, document).await
+    }
+    pub fn can_elevate_save(&self, path: &Path, error: &anyhow::Error) -> bool {
+        super::document::can_elevate_save(path, error)
     }
 }

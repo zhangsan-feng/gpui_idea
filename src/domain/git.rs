@@ -20,6 +20,7 @@ pub struct GitDataContextSnapshot {
     pub needs_upstream: bool,
     pub is_repository: bool,
     pub is_detached: bool,
+    pub merge_in_progress: bool,
     pub branch: String,
     pub commits: Vec<GitCommit>,
     pub status: String,
@@ -31,6 +32,15 @@ pub struct GitWorkingChange {
     pub path: PathBuf,
     pub index: char,
     pub worktree: char,
+}
+
+impl GitWorkingChange {
+    pub fn is_conflicted(&self) -> bool {
+        matches!(
+            (self.index, self.worktree),
+            ('U', _) | (_, 'U') | ('A', 'A') | ('D', 'D')
+        )
+    }
 }
 
 #[derive(Clone)]
@@ -48,6 +58,18 @@ pub enum GitAction {
     UpdateFromRemote,
     Push,
     Switch(String),
+    Merge {
+        repository: PathBuf,
+        action: GitMergeAction,
+    },
+}
+
+#[derive(Clone)]
+pub enum GitMergeAction {
+    Start { source: String, target: String },
+    Resolve(PathBuf),
+    Complete,
+    Abort,
 }
 
 pub(crate) enum GitCreateRequest {

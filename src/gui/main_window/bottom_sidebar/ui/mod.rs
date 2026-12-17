@@ -3,6 +3,7 @@ use crate::gui::main_window::bottom_sidebar::BottomSidebar;
 use crate::gui::main_window::ui::*;
 use gpui_kit::base::Popover;
 
+mod encoding;
 mod lsp;
 mod path;
 
@@ -184,7 +185,7 @@ impl BottomSidebar {
             })
             .when(!image, |bar| {
                 bar.child(div().child(line_ending))
-                    .child(div().child("UTF-8"))
+                    .children(self.encoding_control(cx))
             })
             .when(
                 !self.peer_editor(cx).read(cx).state.open_files.is_empty() && !image,

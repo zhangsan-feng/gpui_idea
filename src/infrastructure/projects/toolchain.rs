@@ -6,7 +6,7 @@ use std::{
     time::Duration,
 };
 
-fn resolve(language: ProjectLanguage, raw: &str) -> Result<PathBuf> {
+pub(super) fn resolve(language: ProjectLanguage, raw: &str) -> Result<PathBuf> {
     let raw = raw.trim().trim_matches('"');
     let name = if raw.is_empty() {
         language.command()

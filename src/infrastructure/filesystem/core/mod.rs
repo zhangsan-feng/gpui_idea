@@ -19,8 +19,10 @@ pub(super) use lines::modify_lines;
 
 mod task;
 pub(super) use task::run;
+mod content_replace;
 mod content_search;
 mod search;
+pub(super) use content_replace::replace_content;
 pub(super) use content_search::search_content;
 pub(super) use search::search_files;
 mod run_arguments;

@@ -43,6 +43,20 @@ impl DocumentService {
     pub async fn open_external(&self, path: PathBuf) -> Result<OpenedDocument> {
         self.open_external_core(path).await
     }
+    pub(crate) async fn reopen_with_encoding(
+        &self,
+        file: PathBuf,
+        codec: &'static encoding_rs::Encoding,
+    ) -> Result<OpenedDocument> {
+        self.reopen_core(file, codec).await
+    }
+    pub(crate) async fn save_with_encoding(
+        &self,
+        path: PathBuf,
+        encoding: crate::domain::document::TextEncoding,
+    ) -> Result<()> {
+        self.save_with_encoding_core(path, false, Some(encoding)).await
+    }
     pub async fn save(&self, path: PathBuf) -> Result<()> {
         self.save_core(path, false).await
     }

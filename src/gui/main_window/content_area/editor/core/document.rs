@@ -76,7 +76,7 @@ impl Editor {
             ]);
             return;
         }
-        self.load_editor_file(file, window, cx);
+        self.load_editor_file(file, None, window, cx);
     }
 
     pub(super) fn can_select_file(&self, file: &ProjectFile, cx: &gpui_kit::App) -> bool {
@@ -126,7 +126,25 @@ impl Editor {
         }
     }
 
-    fn load_editor_file(&mut self, file: ProjectFile, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::gui) fn reopen_file_with_encoding(
+        &mut self,
+        file: ProjectFile,
+        codec: &'static encoding_rs::Encoding,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.state.open_files.contains(&file) && self.can_select_file(&file, cx) {
+            self.load_editor_file(file, Some(codec), window, cx);
+        }
+    }
+
+    fn load_editor_file(
+        &mut self,
+        file: ProjectFile,
+        codec: Option<&'static encoding_rs::Encoding>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !self.state.loading_files.insert(file.clone()) {
             crate::event_bus::EVENT_BUS.refresh_gui.notify(&[
                 crate::event_bus::refresh_gui::GuiComponent::Editor,
@@ -150,7 +168,9 @@ impl Editor {
         let relative = file.relative_path().to_owned();
         cx.spawn_in(window, async move |this, cx| {
             let result = run_application(async move {
-                if relative.is_absolute() {
+                if let Some(codec) = codec {
+                    documents.reopen_with_encoding(relative, codec).await
+                } else if relative.is_absolute() {
                     documents.open_external(relative).await
                 } else {
                     documents.open(relative).await
@@ -178,6 +198,16 @@ impl Editor {
                         });
                         crate::component::code_editor::attach_completions(&editor, &opened.snapshot.path, window, cx);
                         let path = opened.snapshot.path.clone();
+                        if let Some(previous) = this.state.editors.get(&file) {
+                            let mut cursor = previous.read(cx).cursor_position();
+                            let scroll = previous.read(cx).scroll_offset();
+                            editor.update(cx, |state, cx| {
+                                cursor.line = cursor.line.min(state.text().lines_len().saturating_sub(1) as u32);
+                                let offset = state.text().position_to_offset(&cursor);
+                                state.set_selected_range(offset..offset, cx);
+                                state.set_scroll_offset(scroll, cx);
+                            });
+                        }
                         if let Some(view) = this.state.pending_file_views.remove(&path) {
                             editor.update(cx, |state, cx| {
                                 let offset = state.text().position_to_offset(&Position::new(view.cursor_line, view.cursor_character));
@@ -241,6 +271,11 @@ impl Editor {
                         this.state.editors.insert(file.clone(), editor);
                         if this.state.selected_file == file && this.state.open_files.contains(&file) {
                             this.focus_file(&file, window, cx);
+                            if codec.is_some() {
+                                this.send(crate::event_bus::gui_event::GuiEvent::BottomSidebar(
+                                    crate::gui::main_window::bottom_sidebar::Event::Notice(None),
+                                ));
+                            }
                         }
                         this.init_markdown_preview(&file);
                         this.sync_documents(window, cx);
@@ -254,7 +289,13 @@ impl Editor {
                     }
                     Err(error) => {
                         tracing::error!(file = %file.relative_path().display(), error = %error, "document open failed");
-                        this.state.load_errors.insert(file, format!("{error:#}"));
+                        if this.state.editors.contains_key(&file) {
+                            this.send(crate::event_bus::gui_event::GuiEvent::BottomSidebar(
+                                crate::gui::main_window::bottom_sidebar::Event::Notice(Some(format!("{} 重新打开失败：{error:#}", file.name()))),
+                            ));
+                        } else {
+                            this.state.load_errors.insert(file, format!("{error:#}"));
+                        }
                     }
                 }
                 crate::event_bus::EVENT_BUS.refresh_gui.notify(&[

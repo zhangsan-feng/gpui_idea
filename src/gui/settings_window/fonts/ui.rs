@@ -1,5 +1,5 @@
 use super::super::SettingsWindow;
-use crate::domain::settings::ColorTheme;
+use crate::domain::settings::{ColorTheme, EDITOR_FONT_SIZE_RANGE, UI_FONT_SIZE_RANGE};
 use gpui_kit::{
     component::{
         Disableable as _,
@@ -115,12 +115,12 @@ impl SettingsWindow {
         } else {
             self.draft.appearance.ui_size
         };
-        let (minimum, maximum) = if editor {
-            let range = crate::domain::settings::EDITOR_FONT_SIZE_RANGE;
-            (*range.start(), *range.end())
+        let range = if editor {
+            EDITOR_FONT_SIZE_RANGE
         } else {
-            (10, 24)
+            UI_FONT_SIZE_RANGE
         };
+        let (minimum, maximum) = (*range.start(), *range.end());
         let busy = self.saving;
         h_flex()
             .gap_3()

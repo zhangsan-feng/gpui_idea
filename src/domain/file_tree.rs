@@ -1,6 +1,36 @@
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+pub(crate) enum FileTreeSource {
+    Project,
+    Sdk,
+    Dependency,
+}
+
+impl FileTreeSource {
+    pub(crate) const PACKAGES: [Self; 2] = [Self::Sdk, Self::Dependency];
+
+    pub(crate) fn section_label(self) -> &'static str {
+        match self {
+            Self::Project => "Project",
+            Self::Sdk => "SDK",
+            Self::Dependency => "依赖包",
+        }
+    }
+}
+
+pub(crate) struct LibraryRoot {
+    pub(crate) name: String,
+    pub(crate) path: PathBuf,
+}
+
+#[derive(Default)]
+pub(crate) struct ProjectLibraries {
+    pub(crate) roots: Vec<LibraryRoot>,
+    pub(crate) errors: Vec<String>,
+}
+
 pub(crate) fn selection_roots(mut paths: Vec<PathBuf>) -> Vec<PathBuf> {
     paths.sort_by(|left, right| {
         left.components()

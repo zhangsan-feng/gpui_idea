@@ -1,11 +1,11 @@
 use super::*;
 use crate::data_context::DATA_CONTEXT;
+use crate::gui::component::file_tree as tree_view;
 use crate::gui::component::icon::tinted as project_icon;
 use crate::gui::component::path::display_path as display_project_path;
 use crate::gui::main_window::content_area::file_tree::FileTree;
 use crate::gui::main_window::ui::*;
 use gpui_kit::component::menu::ContextMenuExt;
-use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::{ActiveTheme as _, Sizable, Theme};
 use std::{
     ops::Range,
@@ -36,7 +36,6 @@ const PROJECT_TREE_INDENT: f32 = 16.;
 const PROJECT_TREE_LEFT_INSET: f32 = 8.;
 const PROJECT_TREE_ICON_SIZE: f32 = 15.;
 const PROJECT_TREE_CHEVRON_SIZE: f32 = 13.;
-const PROJECT_TREE_STATUS_ICON_SIZE: f32 = 9.;
 
 #[derive(Clone, Copy)]
 struct ProjectTreePalette {
@@ -73,29 +72,22 @@ impl ProjectTreePalette {
 }
 
 impl FileTree {
-    pub(in crate::gui) fn render_project_panel(
-        &self,
-        cx: &mut Context<FileTree>,
-    ) -> impl IntoElement {
+    pub(in crate::gui) fn render_tree_panel(&self, cx: &mut Context<FileTree>) -> impl IntoElement {
         let palette = ProjectTreePalette::from_theme(cx.theme());
         let root_menu_view = cx.entity().downgrade();
+        let wheel_view = root_menu_view.clone();
         let started = std::time::Instant::now();
-        let tree = uniform_list(
+        let tree = tree_view::rows(
             "project-tree",
             self.state.tree_rows.len(),
+            &self.state.project_tree_scroll,
             cx.processor(|this, range: Range<usize>, _, cx| {
                 range
                     .filter_map(|index| this.state.tree_rows.get(index).cloned())
                     .map(|row| this.tree_row(row, cx))
                     .collect::<Vec<_>>()
             }),
-        )
-        .with_sizing_behavior(ListSizingBehavior::Auto)
-        .flex_1()
-        .min_h_0()
-        .min_w_0()
-        .h_full()
-        .track_scroll(&self.state.project_tree_scroll);
+        );
         let tree = crate::gui::component::measured_element::MeasuredElement::new(
             tree.into_any_element(),
             started,
@@ -109,18 +101,28 @@ impl FileTree {
                 move |times, window, cx| diagnostics.borrow_mut().record("tree", times, window, cx)
             },
         );
+        let has_root = DATA_CONTEXT.has_project();
         v_flex()
             .id("project-panel")
-            .key_context("FileTree")
             .track_focus(&self.state.project_tree_focus)
-            .on_action(cx.listener(|this, _: &super::CopyFileTreeEntries, window, cx| {
-                this.copy_selected_entries(window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &super::PasteFileTreeEntries, window, cx| {
-                this.paste_into_selection(window, cx);
-            }))
+            .key_context("FileTree")
+            .on_action(
+                cx.listener(|this, _: &super::CopyFileTreeEntries, window, cx| {
+                    if !this.state.library_focused {
+                        this.copy_selected_entries(window, cx);
+                    }
+                }),
+            )
+            .on_action(
+                cx.listener(|this, _: &super::PasteFileTreeEntries, window, cx| {
+                    if !this.state.library_focused {
+                        this.paste_into_selection(window, cx);
+                    }
+                }),
+            )
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if this.state.project_tree_focus.is_focused(window)
+                    && !this.state.library_focused
                     && this.state.inline_file_edit.is_none()
                     && event.keystroke.key == "delete"
                     && !event.keystroke.modifiers.control
@@ -140,33 +142,24 @@ impl FileTree {
             .overflow_hidden()
             .bg(palette.panel)
             .child(self.project_header(cx))
-            .when(DATA_CONTEXT.has_project(), |panel| {
-                panel.child(self.project_root_row(cx))
-            })
-            .when(!DATA_CONTEXT.has_project(), |panel| {
+            .when(has_root, |panel| panel.child(self.project_root_row(cx)))
+            .when(!has_root, |panel| {
                 panel.child(div().p_4().text_color(palette.muted).child("尚未打开项目"))
             })
-            .child(
-                h_flex()
-                    .relative()
-                    .flex_1()
-                    .min_h_0()
-                    .w_full()
-                    .items_stretch()
-                    .child(tree)
-                    .child(
-                        div()
-                            .id("project-tree-scrollbar")
-                            .relative()
-                            .h_full()
-                            .w(Scrollbar::width())
-                            .flex_shrink_0()
-                            .child(
-                                Scrollbar::vertical(&self.state.project_tree_scroll)
-                                    .viewport_from_layout(),
-                            ),
-                    )
-                    .child(self.project_wheel_handler(cx))
+            .child({
+                let viewport =
+                    tree_view::viewport(tree, &self.state.project_tree_scroll, move |event, cx| {
+                        let _ = wheel_view.update(cx, |this, cx| {
+                            if tree_view::scroll_lines(
+                                &this.state.project_tree_scroll,
+                                this.state.tree_rows.len(),
+                                event,
+                                cx,
+                            ) {
+                                cx.notify();
+                            }
+                        });
+                    })
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|this, _, window, cx| {
@@ -174,13 +167,27 @@ impl FileTree {
                                 this.state.project_tree_focus.focus(window, cx);
                             }
                         }),
-                    )
-                    .capture_any_mouse_down(cx.listener(|this, event: &MouseDownEvent, _, _cx| {
+                    );
+                viewport
+                    .capture_any_mouse_down(cx.listener(|this, event: &MouseDownEvent, _, cx| {
                         if event.button == MouseButton::Right {
                             this.state.project_context_target = None;
                         }
+                        if matches!(event.button, MouseButton::Left | MouseButton::Right)
+                            && this.state.library_focused
+                        {
+                            this.state.library_focused = false;
+                            this.state.library_selection = None;
+                            cx.notify();
+                        }
                     }))
                     .context_menu(move |menu, _, cx| {
+                        if root_menu_view
+                            .upgrade()
+                            .is_some_and(|view| view.read(cx).state.library_focused)
+                        {
+                            return menu;
+                        }
                         let (path, is_directory, is_link) = root_menu_view
                             .upgrade()
                             .and_then(|view| view.read(cx).state.project_context_target.clone())
@@ -193,28 +200,9 @@ impl FileTree {
                             is_link,
                             cx,
                         )
-                    }),
-            )
-    }
-
-    fn project_wheel_handler(&self, cx: &Context<FileTree>) -> impl IntoElement {
-        let workspace = cx.entity().downgrade();
-        canvas(
-            |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
-            move |_, hitbox, window, _| {
-                window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
-                    if phase == DispatchPhase::Capture && hitbox.should_handle_scroll(window) {
-                        if let Some(workspace) = workspace.upgrade() {
-                            workspace.update(cx, |this, cx| this.scroll_project_lines(event, cx));
-                        }
-                    }
-                });
-            },
-        )
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full()
+                    })
+                    .into_any_element()
+            })
     }
 
     fn project_header(&self, cx: &mut Context<FileTree>) -> Div {
@@ -229,7 +217,13 @@ impl FileTree {
             .text_size(crate::gui::component::appearance::ui_text_size(12.))
             .text_color(palette.foreground)
             .font_weight(FontWeight(600.))
-            .child(div().flex_1().child("Project"))
+            .child(
+                div()
+                    .min_w_0()
+                    .flex_1()
+                    .truncate()
+                    .child(FileTreeSource::Project.section_label()),
+            )
             .when(self.state.project_selection.len() > 1, |header| {
                 header.child(
                     div()
@@ -246,14 +240,14 @@ impl FileTree {
         let palette = ProjectTreePalette::from_theme(cx.theme());
         let menu_view = cx.entity().downgrade();
         let expanded = self.state.expanded_directories.contains(Path::new(""));
-        let display_path = display_project_path(DATA_CONTEXT.project_root());
+        let root = DATA_CONTEXT.project_root();
+        let display_path = display_project_path(root);
         let tooltip_path = display_path.clone();
-        let project_name = DATA_CONTEXT
-            .project_root()
+        let project_name = root
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_else(|| display_path.clone());
-        h_flex()
+        let row = h_flex()
             .id("project-root")
             .relative()
             .group("project-drop-row")
@@ -312,41 +306,46 @@ impl FileTree {
                 gpui_kit::component::tooltip::Tooltip::new(tooltip_path.clone()).build(window, cx)
             })
             .on_click(cx.listener(|this, _, window, cx| {
+                this.state.library_focused = false;
+                this.state.library_selection = None;
                 this.state.project_selection.clear();
                 this.state.active_selection = None;
                 this.state.project_tree_focus.focus(window, cx);
                 this.toggle_directory(PathBuf::new(), cx);
-            }))
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(|this, _, window, cx| {
-                    this.state.project_selection.clear();
-                    this.state.active_selection = None;
-                    this.state.project_tree_focus.focus(window, cx);
-                    crate::event_bus::EVENT_BUS
-                        .refresh_gui
-                        .notify(&[crate::event_bus::refresh_gui::GuiComponent::FileTree]);
-                }),
-            )
-            .child(project_drop_hint(Path::new(""), palette))
-            .on_drop(cx.listener(|this, drag: &DraggedProjectEntry, window, cx| {
-                cx.stop_propagation();
-                if valid_project_drop(drag, Path::new("")) {
-                    this.move_project_entries(drag.paths.clone(), PathBuf::new(), window, cx);
-                } else {
-                    this.send(crate::event_bus::gui_event::GuiEvent::BottomSidebar(
-                        crate::gui::main_window::bottom_sidebar::Event::Notice(Some(
-                            "文件或目录已经位于项目根目录".into(),
-                        )),
-                    ));
-                    crate::event_bus::EVENT_BUS
-                        .refresh_gui
-                        .notify(&[crate::event_bus::refresh_gui::GuiComponent::FileTree]);
-                }
-            }))
-            .context_menu(move |menu, _, cx| {
-                project_menu(menu, menu_view.clone(), PathBuf::new(), true, false, cx)
-            })
+            }));
+        row.on_mouse_down(
+            MouseButton::Right,
+            cx.listener(|this, _, window, cx| {
+                this.state.library_focused = false;
+                this.state.library_selection = None;
+                this.state.project_selection.clear();
+                this.state.active_selection = None;
+                this.state.project_tree_focus.focus(window, cx);
+                crate::event_bus::EVENT_BUS
+                    .refresh_gui
+                    .notify(&[crate::event_bus::refresh_gui::GuiComponent::FileTree]);
+            }),
+        )
+        .child(project_drop_hint(Path::new(""), palette))
+        .on_drop(cx.listener(|this, drag: &DraggedProjectEntry, window, cx| {
+            cx.stop_propagation();
+            if valid_project_drop(drag, Path::new("")) {
+                this.move_project_entries(drag.paths.clone(), PathBuf::new(), window, cx);
+            } else {
+                this.send(crate::event_bus::gui_event::GuiEvent::BottomSidebar(
+                    crate::gui::main_window::bottom_sidebar::Event::Notice(Some(
+                        "文件或目录已经位于项目根目录".into(),
+                    )),
+                ));
+                crate::event_bus::EVENT_BUS
+                    .refresh_gui
+                    .notify(&[crate::event_bus::refresh_gui::GuiComponent::FileTree]);
+            }
+        }))
+        .context_menu(move |menu, _, cx| {
+            project_menu(menu, menu_view.clone(), PathBuf::new(), true, false, cx)
+        })
+        .into_any_element()
     }
 
     fn small_panel_button(

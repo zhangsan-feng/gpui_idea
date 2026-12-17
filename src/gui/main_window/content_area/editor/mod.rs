@@ -184,6 +184,7 @@ impl ProjectFile {
 #[derive(Clone)]
 pub(crate) enum Event {
     SelectFile(ProjectFile),
+    SelectLibraryFile(ProjectFile),
     SaveCurrent,
     FormatCurrent,
     CloseAllEditorTabs,
@@ -250,6 +251,10 @@ impl Editor {
             match event {
                 Event::SelectFile(value) => {
                     self.select_file(value, window, cx);
+                }
+                Event::SelectLibraryFile(file) => {
+                    self.state.external_source_files.insert(file.clone());
+                    self.select_file(file, window, cx);
                 }
                 Event::FormatCurrent => self.format_current(window, cx),
                 Event::SaveCurrent => {

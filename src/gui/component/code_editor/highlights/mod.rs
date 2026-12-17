@@ -26,7 +26,6 @@ struct Highlights {
     decorations: RangeDecorationCollection,
     bracket_decorations: RangeDecorationCollection,
     snapshot: Option<Snapshot>,
-    bracket_visible: Option<Range<usize>>,
     generation: u64,
     bracket_generation: u64,
     cancellation: Option<tokio::sync::watch::Sender<bool>>,

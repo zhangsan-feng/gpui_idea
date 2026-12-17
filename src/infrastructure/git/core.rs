@@ -112,6 +112,7 @@ pub(super) async fn snapshot(root: PathBuf) -> Result<GitDataContextSnapshot> {
     };
     // A log/status failure must not erase a successfully read repository/branch.
     let history = async {
+        snapshot.merge_in_progress = super::merge::in_progress(&root).await?;
         snapshot.remotes = String::from_utf8_lossy(&run(&root, &["remote"]).await?)
             .lines()
             .map(str::to_owned)
@@ -145,7 +146,11 @@ pub(super) async fn snapshot(root: PathBuf) -> Result<GitDataContextSnapshot> {
         }
         let branches = run(
             &root,
-            &["for-each-ref", "--format=%(refname:short)", "refs/heads/"],
+            &[
+                "for-each-ref",
+                "--format=%(refname:lstrip=2)",
+                "refs/heads/",
+            ],
         )
         .await?;
         snapshot.branches = String::from_utf8_lossy(&branches)

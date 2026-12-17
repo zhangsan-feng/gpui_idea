@@ -1,5 +1,4 @@
 use crate::gui::main_window::DraggedProjectEntry;
-use crate::gui::main_window::ProjectFile;
 use crate::gui::main_window::content_area::file_tree::FileTree;
 use crate::{
     application::lifecycle::run_application,
@@ -25,6 +24,8 @@ impl FileTree {
         if self.state.file_operation_running || self.state.moving_path.is_some() {
             return;
         }
+        self.state.library_focused = false;
+        self.state.library_selection = None;
         if control {
             if !self.state.project_selection.remove(&path) {
                 self.state.project_selection.insert(path.clone());
@@ -65,9 +66,9 @@ impl FileTree {
             crate::event_bus::EVENT_BUS.gui_event.send(
                 self.workspace.entity_id(),
                 crate::event_bus::gui_event::GuiEvent::Editor(
-                    crate::gui::main_window::content_area::editor::Event::SelectFile(ProjectFile(
-                        path,
-                    )),
+                    crate::gui::main_window::content_area::editor::Event::SelectFile(
+                        self.entry_file(&path),
+                    ),
                 ),
             );
         }

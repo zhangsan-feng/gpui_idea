@@ -5,7 +5,10 @@ use crate::gui::main_window::TreeRow;
 use crate::gui::main_window::content_area::file_tree::FileTree;
 use crate::{
     application::lifecycle::run_application,
-    domain::project::{DirectoryDataContextSnapshot, ProjectEntry},
+    domain::{
+        file_tree::FileTreeSource,
+        project::{DirectoryDataContextSnapshot, ProjectEntry},
+    },
 };
 use gpui_kit::{Context, Window};
 use std::{
@@ -49,6 +52,7 @@ impl FileTree {
         for path in paths {
             self.load_directory(path, cx);
         }
+        self.refresh_libraries(cx);
     }
 
     pub(in crate::gui) fn load_directory(&mut self, path: PathBuf, cx: &mut Context<FileTree>) {
@@ -122,6 +126,7 @@ impl FileTree {
         let mut rows = Vec::new();
         if self.state.expanded_directories.contains(Path::new("")) {
             append_directory(
+                FileTreeSource::Project,
                 Path::new(""),
                 1,
                 &snapshots,
@@ -140,7 +145,9 @@ impl FileTree {
                     Some((0, 1))
                 } else {
                     rows.iter().enumerate().find_map(|(index, row)| match row {
-                        TreeRow::Entry(entry, depth) if entry.relative_path == edit.directory => {
+                        TreeRow::Entry(entry, depth, _)
+                            if entry.relative_path == edit.directory =>
+                        {
                             Some((index + 1, depth + 1))
                         }
                         _ => None,
@@ -151,13 +158,16 @@ impl FileTree {
                 }
             }
         }
+        self.append_libraries(&mut rows);
         self.state.tree_rows = rows;
         self.state.project_revision = revision;
         self.scroll_to_revealed_file();
+        self.scroll_to_revealed_library();
     }
 }
 
-fn append_directory(
+pub(super) fn append_directory(
+    source: FileTreeSource,
     path: &Path,
     depth: usize,
     snapshots: &HashMap<PathBuf, Arc<DirectoryDataContextSnapshot>>,
@@ -166,6 +176,7 @@ fn append_directory(
     rows: &mut Vec<TreeRow>,
 ) {
     let message = |text: String, retry: bool| TreeRow::Message {
+        source,
         directory: path.to_owned(),
         depth,
         text,
@@ -180,15 +191,19 @@ fn append_directory(
     }
     if let Some(error) = &snapshot.error {
         rows.push(message(format!("读取失败，点击重试：{error}"), true));
-        return;
-    }
-    if snapshot.entries.is_empty() && !loading.contains(path) {
-        rows.push(message("空目录".into(), false));
+    } else if snapshot.entries.is_empty() && !loading.contains(path) {
+        let label = if source != FileTreeSource::Project && path.as_os_str().is_empty() {
+            "没有可浏览的目录"
+        } else {
+            "空目录"
+        };
+        rows.push(message(label.into(), false));
     }
     for entry in snapshot.entries.iter() {
-        rows.push(TreeRow::Entry(ProjectEntry::clone(entry), depth));
+        rows.push(TreeRow::Entry(ProjectEntry::clone(entry), depth, source));
         if entry.is_directory && !entry.is_link && expanded.contains(&entry.relative_path) {
             append_directory(
+                source,
                 &entry.relative_path,
                 depth + 1,
                 snapshots,
@@ -219,11 +234,7 @@ impl FileTree {
             .iter()
             .map(|path| remap(path))
             .collect();
-        self.state.active_selection = self
-            .state
-            .active_selection
-            .as_ref()
-            .map(|path| remap(path));
+        self.state.active_selection = self.state.active_selection.as_ref().map(|path| remap(path));
         self.state.expanded_directories = self
             .state
             .expanded_directories

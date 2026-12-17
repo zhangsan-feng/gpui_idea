@@ -37,7 +37,6 @@ pub(in crate::gui::component::code_editor) fn attach(
             decorations,
             bracket_decorations,
             snapshot: None,
-            bracket_visible: None,
             generation: 0,
             bracket_generation: 0,
             cancellation: None,

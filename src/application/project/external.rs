@@ -1,6 +1,7 @@
 use super::ProjectService;
+use crate::{data_context::DATA_CONTEXT, domain::file_tree::FileTreeSource};
 use anyhow::Result;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 impl ProjectService {
     pub(crate) async fn git_create(
@@ -44,6 +45,12 @@ impl ProjectService {
     ) -> Result<Option<crate::domain::project::ContentSearchDataContextSnapshot>> {
         crate::data_context::DATA_CONTEXT.require_project_root()?;
         self.search_content_core(query, request, cancel).await
+    }
+    pub(crate) async fn replace_content(
+        &self,
+        edit: crate::domain::project::ContentReplace,
+    ) -> Result<crate::domain::project::ContentReplaceOutcome> {
+        self.replace_content_core(edit).await
     }
     pub(crate) async fn file_tree_operation(
         &self,
@@ -118,5 +125,34 @@ impl ProjectService {
     pub async fn load_directory(&self, relative: PathBuf) -> Result<()> {
         crate::data_context::DATA_CONTEXT.require_project_root()?;
         self.load_core(relative).await
+    }
+
+    pub(crate) fn file_tree_source(&self, path: &Path) -> Option<FileTreeSource> {
+        FileTreeSource::PACKAGES
+            .into_iter()
+            .filter_map(|source| {
+                DATA_CONTEXT
+                    .file_tree(source)
+                    .library_root_for_path(path)
+                    .map(|root| (source, root))
+            })
+            .max_by_key(|(_, root)| root.components().count())
+            .map(|(source, _)| source)
+            .or_else(|| {
+                (DATA_CONTEXT.has_project() && path.starts_with(DATA_CONTEXT.project_root()))
+                    .then_some(FileTreeSource::Project)
+            })
+    }
+
+    pub(crate) async fn load_tree_directory(
+        &self,
+        source: FileTreeSource,
+        relative: PathBuf,
+    ) -> Result<()> {
+        if source == FileTreeSource::Project {
+            self.load_directory(relative).await
+        } else {
+            self.load_package_directory(source, relative).await
+        }
     }
 }

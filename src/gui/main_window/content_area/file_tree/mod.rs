@@ -1,10 +1,14 @@
 mod core;
 mod external;
 mod ui;
+use crate::domain::file_tree::FileTreeSource;
 use crate::gui::main_window::Workspace;
 use crate::gui::main_window::ui::*;
 use gpui_kit::component::input::InputState;
-use std::{collections::HashSet, path::PathBuf};
+use std::{
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+};
 
 gpui_kit::actions!(file_tree, [CopyFileTreeEntries, PasteFileTreeEntries]);
 
@@ -39,6 +43,17 @@ pub(in crate::gui) struct State {
     pub(in crate::gui) tree_rows: Vec<TreeRow>,
     pub(in crate::gui) project_revision: u64,
     pub(in crate::gui) pending_reveal: Option<PathBuf>,
+    library_trees: HashMap<FileTreeSource, LibraryTreeState>,
+    library_selection: Option<(FileTreeSource, PathBuf)>,
+    library_focused: bool,
+    pending_library_reveal: Option<(FileTreeSource, PathBuf)>,
+}
+
+#[derive(Default)]
+struct LibraryTreeState {
+    open: bool,
+    expanded: HashSet<PathBuf>,
+    loading: HashSet<PathBuf>,
 }
 
 pub(crate) struct FileTree {
@@ -71,14 +86,23 @@ pub(in crate::gui) fn init_component_data(
         tree_rows: Vec::new(),
         project_revision: 0,
         pending_reveal: None,
+        library_trees: FileTreeSource::PACKAGES
+            .into_iter()
+            .map(|source| (source, LibraryTreeState::default()))
+            .collect(),
+        library_selection: None,
+        library_focused: false,
+        pending_library_reveal: None,
     }
 }
 
 #[derive(Clone)]
 pub(in crate::gui) enum TreeRow {
-    Entry(crate::domain::project::ProjectEntry, usize),
+    Entry(crate::domain::project::ProjectEntry, usize, FileTreeSource),
     InlineFile(usize),
+    LibrarySection(FileTreeSource),
     Message {
+        source: FileTreeSource,
         directory: PathBuf,
         depth: usize,
         text: String,
@@ -165,7 +189,9 @@ impl FileTree {
                         if let Some(event) = event {
                             this.handle_event(event, window, cx);
                         } else {
-                            if this.state.project_revision != DATA_CONTEXT.project.file_tree.revision() {
+                            if this.state.project_revision
+                                != DATA_CONTEXT.project.file_tree.revision()
+                            {
                                 this.rebuild_tree();
                             }
                         }
@@ -199,6 +225,6 @@ impl FileTree {
 }
 impl Render for FileTree {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.render_project_panel(cx)
+        self.render_tree_panel(cx)
     }
 }

@@ -12,8 +12,19 @@ use gpui_kit::component::scroll::ScrollbarMode;
 use gpui_kit::component::{Theme, ThemeMode};
 use gui::component;
 
-#[tokio::main(flavor = "multi_thread", worker_threads = 2)]
-async fn main() -> anyhow::Result<()> {
+fn main() -> anyhow::Result<()> {
+    if let Some(code) = infrastructure::try_run_elevated_save_from_args() {
+        std::process::exit(code);
+    }
+    tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .context("create tokio runtime failed")?
+        .block_on(run_app())
+}
+
+async fn run_app() -> anyhow::Result<()> {
     let _logging_guard = tokio::task::spawn_blocking(|| {
         let paths = infrastructure::paths::initialize()?;
         Ok::<_, anyhow::Error>(infrastructure::logging::initialize(&paths.logs, "%Y-%m-%d"))

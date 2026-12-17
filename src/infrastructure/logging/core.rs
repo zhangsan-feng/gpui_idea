@@ -42,6 +42,14 @@ pub fn initialize(log_dir: impl AsRef<Path>, date_format: &str) -> [WorkerGuard;
             "gpui_idea::infrastructure::filesystem::core::content_search",
             log::LevelFilter::Debug,
         )
+        .level_for(
+            "gpui_idea::infrastructure::filesystem::document::core",
+            log::LevelFilter::Debug,
+        )
+        .level_for(
+            "gpui_idea::infrastructure::filesystem::document::elevated",
+            log::LevelFilter::Debug,
+        )
         .format(|out, message, record| {
             let file = record.file().unwrap_or("<unknown>");
             let line = record.line().unwrap_or(0);

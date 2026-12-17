@@ -4,6 +4,7 @@ pub(crate) mod assets;
 pub(crate) mod code_editor;
 pub(crate) mod controls;
 pub(crate) mod drag_preview;
+pub(crate) mod file_tree;
 pub(crate) mod fonts;
 pub(crate) mod form;
 pub(crate) mod icon;

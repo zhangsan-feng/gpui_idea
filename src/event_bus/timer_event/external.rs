@@ -70,6 +70,21 @@ impl TimerEventBus {
         &self,
         document: Arc<DocumentDataContextSnapshot>,
     ) -> Result<Arc<[u8]>> {
+        self.save_file_with_elevation(document, false).await
+    }
+
+    pub(crate) async fn save_file_elevated(
+        &self,
+        document: Arc<DocumentDataContextSnapshot>,
+    ) -> Result<Arc<[u8]>> {
+        self.save_file_with_elevation(document, true).await
+    }
+
+    async fn save_file_with_elevation(
+        &self,
+        document: Arc<DocumentDataContextSnapshot>,
+        elevated: bool,
+    ) -> Result<Arc<[u8]>> {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let (completion, receiver) = oneshot::channel();
         let _registration = self.register(
@@ -77,6 +92,7 @@ impl TimerEventBus {
             TimerEvent::SaveFile {
                 id,
                 document,
+                elevated,
                 completion,
             },
         )?;

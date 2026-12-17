@@ -9,6 +9,7 @@ impl GitPanel {
     pub(super) fn git_has_pending_push(&self) -> bool {
         let snapshot = DATA_CONTEXT.project.git();
         snapshot.push_remote.is_some()
+            && !snapshot.merge_in_progress
             && !snapshot.is_detached
             && !snapshot.commits.is_empty()
             && (snapshot.ahead > 0 || snapshot.needs_upstream)

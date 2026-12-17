@@ -31,8 +31,8 @@ pub(super) async fn run(mut events: mpsc::UnboundedReceiver<TimerEvent>) {
                             event: ScheduledEvent::WatchFiles { root, pending, period },
                         });
                     }
-                    Some(TimerEvent::SaveFile { id, document, completion }) => {
-                        let handle = running.spawn(operations::save_file(document, completion));
+                    Some(TimerEvent::SaveFile { id, document, elevated, completion }) => {
+                        let handle = running.spawn(operations::save_file(document, elevated, completion));
                         task_ids.insert(handle.id(), id);
                         running_tasks.insert(id, handle);
                     }

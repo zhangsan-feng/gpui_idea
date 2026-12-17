@@ -68,6 +68,23 @@ impl TemporaryFilesPanel {
         );
     }
 
+    pub(super) fn reveal_file_location(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        if !self.start_operation(cx) {
+            return;
+        }
+        cx.spawn(async move |view, cx| {
+            let result = run_application(APPLICATION.documents.reveal_location(path)).await;
+            let _ = view.update(cx, |this, cx| {
+                this.busy = false;
+                if let Err(error) = result {
+                    this.report_error("打开文件所在位置失败", error);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     pub(super) fn click_file(
         &mut self,
         path: &Path,

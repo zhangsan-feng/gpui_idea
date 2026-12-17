@@ -1,10 +1,17 @@
 use super::super::directory_filter::DirectoryFilter;
-use crate::domain::project::{ContentMatch, ContentSearchDataContextSnapshot};
+use crate::domain::project::{ContentMatch, ContentSearchDataContextSnapshot, ContentSearchHit};
 use anyhow::{Context, Result};
-use std::{fs, io::Read, path::PathBuf, time::Instant};
+use std::{
+    fs,
+    hash::{DefaultHasher, Hash, Hasher},
+    io::Read,
+    ops::ControlFlow,
+    path::{Path, PathBuf},
+    time::Instant,
+};
 use tokio::sync::watch;
 
-const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024;
+pub(super) const MAX_FILE_BYTES: usize = 2 * 1024 * 1024;
 const MAX_VISITED: usize = 100_000;
 const MAX_MATCHES: usize = 100;
 
@@ -21,6 +28,82 @@ pub(in crate::infrastructure::filesystem) fn search_content(
     if query.is_empty() {
         return Ok(Some(snapshot));
     }
+    snapshot.truncated = visit_text_files(&root, filter, Some(cancel), |path, bytes, text| {
+        let mut matches = text_matches(text, &query).peekable();
+        if matches.peek().is_none() {
+            return ControlFlow::Continue(());
+        }
+        let file_hash = hash_file(bytes);
+        for (line, preview, column, offset) in matches {
+            let column = preview[..column].chars().count();
+            snapshot.matches.push(ContentSearchHit {
+                location: ContentMatch {
+                    path: path.to_owned(),
+                    line,
+                    column: column as u32 + 1,
+                    preview: preview
+                        .chars()
+                        .skip(column.saturating_sub(40))
+                        .take(180)
+                        .collect(),
+                },
+                offset,
+                file_hash,
+            });
+            if snapshot.matches.len() == MAX_MATCHES {
+                return ControlFlow::Break(());
+            }
+        }
+        ControlFlow::Continue(())
+    })?;
+    if cancel.has_changed().is_err() {
+        return Ok(None);
+    }
+    snapshot.matches.sort_by(|a, b| {
+        a.location
+            .path
+            .cmp(&b.location.path)
+            .then(a.offset.cmp(&b.offset))
+    });
+    Ok(Some(snapshot))
+}
+
+pub(super) fn hash_file(bytes: &[u8]) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    bytes.hash(&mut hasher);
+    hasher.finish()
+}
+
+pub(super) fn searchable_text(bytes: &[u8]) -> Option<&str> {
+    let text = std::str::from_utf8(bytes).ok()?;
+    (!bytes.contains(&0)).then(|| text.strip_prefix('\u{feff}').unwrap_or(text))
+}
+
+pub(super) fn text_matches<'a>(
+    text: &'a str,
+    query: &'a str,
+) -> impl Iterator<Item = (u32, &'a str, usize, usize)> {
+    let mut offset = 0;
+    text.split_inclusive('\n')
+        .enumerate()
+        .flat_map(move |(index, chunk)| {
+            let start = offset;
+            offset += chunk.len();
+            let line = chunk
+                .strip_suffix('\n')
+                .map(|line| line.strip_suffix('\r').unwrap_or(line))
+                .unwrap_or(chunk);
+            line.match_indices(query)
+                .map(move |(column, _)| (index as u32 + 1, line, column, start + column))
+        })
+}
+
+pub(super) fn visit_text_files(
+    root: &Path,
+    filter: &DirectoryFilter,
+    cancel: Option<&watch::Receiver<()>>,
+    mut visit: impl FnMut(&Path, &[u8], &str) -> ControlFlow<()>,
+) -> Result<bool> {
     let started = Instant::now();
     let root = root.canonicalize().context("项目目录不可访问")?;
     let app_paths = crate::infrastructure::paths::get();
@@ -30,9 +113,9 @@ pub(in crate::infrastructure::filesystem) fn search_content(
     let mut visited = 0;
     let mut files_read = 0;
     let mut bytes = Vec::new();
-    'scan: while let Some(directory) = pending.pop() {
-        if cancel.has_changed().is_err() {
-            return Ok(None);
+    while let Some(directory) = pending.pop() {
+        if cancel.is_some_and(|cancel| cancel.has_changed().is_err()) {
+            return Ok(false);
         }
         let entries = match fs::read_dir(&directory) {
             Ok(entries) => entries,
@@ -42,21 +125,16 @@ pub(in crate::infrastructure::filesystem) fn search_content(
             }
         };
         for entry in entries {
-            if cancel.has_changed().is_err() {
-                return Ok(None);
+            if cancel.is_some_and(|cancel| cancel.has_changed().is_err()) {
+                return Ok(false);
             }
             if visited == MAX_VISITED {
-                snapshot.truncated = true;
-                break 'scan;
+                return Ok(true);
             }
             visited += 1;
-            let entry = match entry {
-                Ok(entry) => entry,
-                Err(_) => continue,
-            };
-            let metadata = match entry.metadata() {
-                Ok(metadata) => metadata,
-                Err(_) => continue,
+            let Ok(entry) = entry else { continue };
+            let Ok(metadata) = entry.metadata() else {
+                continue;
             };
             if super::path::is_link(&metadata) {
                 continue;
@@ -95,54 +173,30 @@ pub(in crate::infrastructure::filesystem) fn search_content(
                 }
                 continue;
             }
-            if !metadata.is_file() || metadata.len() > MAX_FILE_BYTES {
+            if !metadata.is_file() || metadata.len() > MAX_FILE_BYTES as u64 {
                 continue;
             }
             let path = entry.path();
             bytes.clear();
             files_read += 1;
             let result = fs::File::open(&path)
-                .and_then(|file| file.take(MAX_FILE_BYTES + 1).read_to_end(&mut bytes));
-            if result.is_err() || bytes.len() as u64 > MAX_FILE_BYTES {
+                .and_then(|file| file.take(MAX_FILE_BYTES as u64 + 1).read_to_end(&mut bytes));
+            if result.is_err() || bytes.len() > MAX_FILE_BYTES {
                 continue;
             }
-            let Ok(text) = std::str::from_utf8(&bytes) else {
+            let Some(text) = searchable_text(&bytes) else {
                 continue;
             };
-            let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-            if !text.contains(&query) || bytes.contains(&0) {
-                continue;
-            }
-            let relative = path.strip_prefix(&root)?;
-            for (index, line) in text.lines().enumerate() {
-                if let Some(offset) = line.find(&query) {
-                    let column = line[..offset].chars().count();
-                    snapshot.matches.push(ContentMatch {
-                        path: relative.to_owned(),
-                        line: index as u32 + 1,
-                        column: column as u32 + 1,
-                        preview: line
-                            .chars()
-                            .skip(column.saturating_sub(40))
-                            .take(180)
-                            .collect(),
-                    });
-                    if snapshot.matches.len() >= MAX_MATCHES {
-                        snapshot.truncated = true;
-                        break 'scan;
-                    }
-                }
+            if visit(path.strip_prefix(&root)?, &bytes, text).is_break() {
+                return Ok(true);
             }
         }
     }
-    snapshot
-        .matches
-        .sort_by(|a, b| a.path.cmp(&b.path).then(a.line.cmp(&b.line)));
     tracing::debug!(
         visited,
         files_read,
         elapsed_ms = started.elapsed().as_millis(),
-        "content search scan completed"
+        "content scan completed"
     );
-    Ok(Some(snapshot))
+    Ok(false)
 }

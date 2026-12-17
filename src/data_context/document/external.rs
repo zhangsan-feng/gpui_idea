@@ -1,5 +1,5 @@
 use super::DocumentContext;
-use crate::domain::document::DocumentDataContextSnapshot;
+use crate::domain::document::{DocumentDataContextSnapshot, TextEncoding};
 use anyhow::{Result, bail};
 use ropey::Rope;
 use std::{path::Path, sync::Arc};
@@ -53,6 +53,7 @@ impl DocumentContext {
             next.text = loaded.text;
             next.disk_bytes = loaded.disk_bytes;
             next.format = loaded.format;
+            next.encoding_override = loaded.encoding_override;
             next.revision += 1;
             next.saved_revision = next.revision;
             next.formatted_revision = None;
@@ -167,6 +168,31 @@ impl DocumentContext {
         self.notify();
         snapshot
     }
+    pub(crate) fn replace_for_encoding(
+        &self,
+        expected: Option<&Arc<DocumentDataContextSnapshot>>,
+        mut loaded: DocumentDataContextSnapshot,
+    ) -> Result<Arc<DocumentDataContextSnapshot>> {
+        let snapshot = {
+            let mut documents = self
+                .documents
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            match (documents.get(&loaded.path), expected) {
+                (Some(current), Some(expected)) if Arc::ptr_eq(current, expected) => {
+                    loaded.revision = current.revision + 1;
+                    loaded.saved_revision = loaded.revision;
+                }
+                (None, None) => {}
+                _ => bail!("文件状态已变化，请重试重新打开"),
+            }
+            let snapshot = Arc::new(loaded);
+            documents.insert(snapshot.path.clone(), snapshot.clone());
+            snapshot
+        };
+        self.notify();
+        Ok(snapshot)
+    }
     pub(crate) fn edit(&self, path: &Path, text: Rope, changed: bool) -> Result<()> {
         self.modify(path, |doc| {
             if doc.text == text {
@@ -216,6 +242,7 @@ impl DocumentContext {
         path: &Path,
         automatic: bool,
         formatted: Option<(u64, Rope)>,
+        encoding: Option<TextEncoding>,
     ) -> Result<Option<Arc<DocumentDataContextSnapshot>>> {
         let snapshot = {
             let mut documents = self
@@ -236,7 +263,8 @@ impl DocumentContext {
             if current.saving {
                 bail!("文件正在保存，请稍后再试");
             }
-            if !current.dirty() {
+            let conversion = encoding.filter(|target| *target != current.format.encoding);
+            if !current.dirty() && conversion.is_none() {
                 tracing::debug!(path = %path.display(), "document save skipped: content unchanged");
                 return Ok(None);
             }
@@ -252,37 +280,47 @@ impl DocumentContext {
                     tracing::debug!(path = %path.display(), revision, current_revision = current.revision, "stale formatting discarded");
                 }
             }
-            next.save_error = None;
+            if conversion.is_none() {
+                next.save_error = None;
+            }
             // Formatting may restore the exact text already on disk.
-            next.saving = next.dirty();
+            next.saving = next.dirty() || conversion.is_some();
             let next = Arc::new(next);
             documents.insert(path.to_owned(), next.clone());
-            next.saving.then_some(next)
+            if let Some(encoding) = conversion {
+                let mut write = (*next).clone();
+                write.format.encoding = encoding;
+                write.encoding_override = Some(encoding.codec);
+                Some(Arc::new(write))
+            } else {
+                next.saving.then_some(next)
+            }
         };
         self.notify();
         Ok(snapshot)
     }
     pub(crate) fn finish_save(
         &self,
-        path: &Path,
-        revision: u64,
-        saved_text: Rope,
+        saved: &DocumentDataContextSnapshot,
         result: Result<Arc<[u8]>>,
     ) -> Result<()> {
-        self.modify(path, |doc| {
+        self.modify(&saved.path, |doc| {
             doc.saving = false;
             match result {
                 Ok(bytes) => {
                     doc.disk_bytes = bytes;
                     // The completed write belongs to its captured buffer, even
                     // when newer edits or undo arrived while IO was running.
-                    doc.saved_text = saved_text;
-                    doc.saved_revision = revision;
+                    doc.saved_text = saved.text.clone();
+                    doc.saved_revision = saved.revision;
+                    doc.format = saved.format;
+                    doc.encoding_override = saved.encoding_override;
                     doc.save_error = None;
                 }
-                Err(error) => {
+                Err(error) if doc.format.encoding == saved.format.encoding => {
                     doc.save_error = Some(format!("{error:#}"));
                 }
+                Err(_) => {}
             }
             Ok(())
         })?;

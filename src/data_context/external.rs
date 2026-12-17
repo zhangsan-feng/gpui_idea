@@ -1,7 +1,15 @@
 use super::DataContext;
-use crate::event_bus::refresh_gui::GuiComponent;
+use crate::{domain::file_tree::FileTreeSource, event_bus::refresh_gui::GuiComponent};
 
 impl DataContext {
+    pub(crate) fn file_tree(&self, source: FileTreeSource) -> &super::FileTreeContext {
+        match source {
+            FileTreeSource::Project => &self.project.file_tree,
+            FileTreeSource::Sdk => &self.sdk_tree,
+            FileTreeSource::Dependency => &self.dependency_tree,
+        }
+    }
+
     pub(crate) fn startup(&self) -> &super::WorkspaceStartup {
         self.startup
             .get()

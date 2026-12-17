@@ -4,6 +4,7 @@ pub(in crate::infrastructure) use core::run_configuration as run_tools;
 mod directory;
 mod directory_filter;
 mod document;
+pub(crate) use document::try_run_elevated_save_from_args;
 mod external;
 mod statistics;
 mod watcher;

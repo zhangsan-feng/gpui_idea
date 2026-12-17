@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 
-pub(crate) const EDITOR_FONT_SIZE_RANGE: std::ops::RangeInclusive<u16> = 9..=36;
+pub(crate) const MIN_FONT_SIZE: u16 = 12;
+pub(crate) const UI_FONT_SIZE_RANGE: std::ops::RangeInclusive<u16> = MIN_FONT_SIZE..=24;
+pub(crate) const EDITOR_FONT_SIZE_RANGE: std::ops::RangeInclusive<u16> = MIN_FONT_SIZE..=36;
 
 #[derive(Clone, Debug)]
 pub(crate) enum FileAssociationAction {

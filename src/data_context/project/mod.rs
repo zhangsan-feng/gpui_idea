@@ -1,5 +1,5 @@
 mod external;
-mod file_tree;
+pub(super) mod file_tree;
 
 use std::{
     collections::HashMap,

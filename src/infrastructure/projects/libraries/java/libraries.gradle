@@ -1,0 +1,20 @@
+gradle.rootProject { project ->
+    project.tasks.register('gpuiIdeaJavaLibraries') {
+        doLast {
+            def paths = new TreeSet<String>()
+            project.allprojects.each { child ->
+                child.configurations.findAll { configuration ->
+                    configuration.canBeResolved && (
+                        configuration.name.toLowerCase(Locale.ROOT).endsWith('compileclasspath') ||
+                        configuration.name.toLowerCase(Locale.ROOT).endsWith('runtimeclasspath')
+                    )
+                }.each { configuration ->
+                    configuration.incoming.artifactView { view -> view.lenient(true) }
+                        .files.files.findAll { it.isFile() && it.name.endsWith('.jar') }
+                        .each { paths.add(it.absolutePath) }
+                }
+            }
+            println('GPUI_JAVA_LIBRARIES=' + groovy.json.JsonOutput.toJson(paths))
+        }
+    }
+}

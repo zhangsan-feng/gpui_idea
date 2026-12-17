@@ -197,9 +197,18 @@ impl TemporaryFilesPanel {
                 };
                 let multiple = paths.len() > 1;
                 let rename_path = menu_path.clone();
+                let reveal_path = menu_path.clone();
                 menu::context_menu(popup)
-                    .min_w(px(148.))
-                    .max_w(px(172.))
+                    .min_w(px(180.))
+                    .max_w(px(220.))
+                    .item(menu::context_view_item(
+                        "打开文件所在位置",
+                        IconName::FolderOpen,
+                        "",
+                        !panel.busy,
+                        &view,
+                        move |this, _, cx| this.reveal_file_location(reveal_path.clone(), cx),
+                    ))
                     .item(menu::context_view_item(
                         "重命名",
                         IconName::Pencil,

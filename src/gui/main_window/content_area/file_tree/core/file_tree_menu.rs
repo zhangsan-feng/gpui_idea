@@ -334,7 +334,7 @@ impl FileTree {
             return Some((true, false));
         }
         if let Some(kind) = self.state.tree_rows.iter().find_map(|row| match row {
-            TreeRow::Entry(entry, _) if entry.relative_path == path => {
+            TreeRow::Entry(entry, _, _) if entry.relative_path == path => {
                 Some((entry.is_directory, entry.is_link))
             }
             _ => None,

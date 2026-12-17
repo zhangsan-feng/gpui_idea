@@ -61,35 +61,8 @@ fn is_bracket_char(ch: char) -> bool {
     matches!(ch, '{' | '}' | '(' | ')' | '[' | ']')
 }
 
-fn clamp_visible(text: &Rope, visible: &Range<usize>) -> Option<Range<usize>> {
-    if visible.start >= visible.end
-        || visible.end > text.len()
-        || !text.is_char_boundary(visible.start)
-        || !text.is_char_boundary(visible.end)
-    {
-        return None;
-    }
-    Some(visible.clone())
-}
-
-fn filter_in_visible(candidates: [Option<usize>; 2], visible: &Range<usize>) -> [Option<usize>; 2] {
-    let first = candidates[0].filter(|pos| visible.contains(pos));
-    let second = candidates[1].filter(|pos| visible.contains(pos));
-    match (first, second) {
-        (Some(a), b) => [Some(a), b],
-        (None, Some(b)) => [Some(b), None],
-        (None, None) => [None, None],
-    }
-}
-
-fn candidate_offsets(
-    text: &Rope,
-    selection: &Range<usize>,
-    cursor: usize,
-    visible: &Range<usize>,
-) -> [Option<usize>; 2] {
-    if clamp_visible(text, visible).is_none()
-        || selection.start > text.len()
+fn candidate_offsets(text: &Rope, selection: &Range<usize>, cursor: usize) -> [Option<usize>; 2] {
+    if selection.start > selection.end
         || selection.end > text.len()
         || cursor > text.len()
         || !text.is_char_boundary(selection.start)
@@ -98,7 +71,7 @@ fn candidate_offsets(
     {
         return [None, None];
     }
-    let candidates = if !selection.is_empty() {
+    if !selection.is_empty() {
         if selection.end - selection.start == 1
             && text
                 .chars_at(selection.start)
@@ -126,17 +99,11 @@ fn candidate_offsets(
             (Some((pos, _)), None) | (None, Some((pos, _))) => [Some(pos), None],
             (None, None) => [None, None],
         }
-    };
-    filter_in_visible(candidates, visible)
+    }
 }
 
-pub(super) fn has_candidate(
-    text: &Rope,
-    selection: &Range<usize>,
-    cursor: usize,
-    visible: &Range<usize>,
-) -> bool {
-    candidate_offsets(text, selection, cursor, visible)[0].is_some()
+pub(super) fn has_candidate(text: &Rope, selection: &Range<usize>, cursor: usize) -> bool {
+    candidate_offsets(text, selection, cursor)[0].is_some()
 }
 
 fn grammar_for_path(path: &Path) -> Option<&'static str> {
@@ -367,16 +334,12 @@ pub(super) async fn resolve(
     text: Rope,
     selection: Range<usize>,
     cursor: usize,
-    visible: Range<usize>,
     cancel: watch::Receiver<bool>,
 ) -> Result<Option<[Range<usize>; 2]>> {
     if cancelled(&cancel) {
         return Ok(None);
     }
-    let Some(visible) = clamp_visible(&text, &visible) else {
-        return Ok(None);
-    };
-    let candidates = candidate_offsets(&text, &selection, cursor, &visible);
+    let candidates = candidate_offsets(&text, &selection, cursor);
     if candidates[0].is_none() {
         return Ok(None);
     }
@@ -384,20 +347,17 @@ pub(super) async fn resolve(
         if cancelled(&cancel) {
             return None;
         }
-        let base = visible.start;
-        let source = text.slice(visible).to_string();
+        let source = text.to_string();
         let ignored = collect_non_code_ranges(&path, &source, &cancel);
         if cancelled(&cancel) {
             return None;
         }
         let bytes = source.as_bytes();
         for pos in candidates.into_iter().flatten() {
-            let local_pos = pos - base;
-            if let Some([open, close]) = match_at(bytes, local_pos, &ignored, &cancel) {
-                return Some([
-                    base + open.start..base + open.end,
-                    base + close.start..base + close.end,
-                ]);
+            if let Some([open, close]) = match_at(bytes, pos, &ignored, &cancel)
+                && open.end < close.start
+            {
+                return Some([open, close]);
             }
         }
         None

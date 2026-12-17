@@ -1,5 +1,9 @@
 use super::*;
 impl FileTree {
+    pub(super) fn entry_file(&self, path: &std::path::Path) -> ProjectFile {
+        ProjectFile::for_path(path)
+    }
+
     pub(super) fn send(&self, event: crate::event_bus::gui_event::GuiEvent) {
         crate::event_bus::EVENT_BUS
             .gui_event
@@ -38,6 +42,7 @@ impl FileTree {
                 self.load_directory(path, cx);
             }
         }
+        self.refresh_libraries(cx);
     }
 }
 

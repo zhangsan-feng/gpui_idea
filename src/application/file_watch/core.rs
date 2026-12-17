@@ -50,7 +50,11 @@ pub(super) async fn refresh(changes: &FileChanges) {
         }
         let result = INFRASTRUCTURE
             .filesystem
-            .read_document(document.scope_root.clone(), document.path.clone())
+            .read_document_with_encoding(
+                document.scope_root.clone(),
+                document.path.clone(),
+                document.encoding_override,
+            )
             .await;
         match &result {
             Ok(loaded) if !document.dirty() && loaded.document.text != document.text => {

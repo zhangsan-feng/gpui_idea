@@ -40,7 +40,7 @@ pub(super) fn project_menu(
             .state
             .tree_rows
             .iter()
-            .any(|row| matches!(row, crate::gui::main_window::TreeRow::Entry(entry, _) if entry.relative_path == path && entry.runnable))
+            .any(|row| matches!(row, crate::gui::main_window::TreeRow::Entry(entry, _, _) if entry.relative_path == path && entry.runnable))
     });
     let menu = if !is_directory && !is_link && runnable {
         menu.item(menu_item(

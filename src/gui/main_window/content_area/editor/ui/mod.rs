@@ -187,6 +187,8 @@ impl Editor {
                     div()
                         .px_3()
                         .py_2()
+                        .border_b_1()
+                        .border_color(crate::component::appearance::border(0xf5c2b8))
                         .text_size(crate::gui::component::appearance::ui_text_size(12.))
                         .text_color(crate::component::appearance::foreground(0xb42318))
                         .bg(crate::component::appearance::background(0xfff0ec))
@@ -223,6 +225,7 @@ impl Editor {
                 .bordered(false)
                 .readonly(
                     self.peer_window_bar(cx).read(cx).state.closing
+                        || self.state.loading_files.contains(file)
                         || self.state.external_source_files.contains(file)
                         || self.is_renaming_temporary_file(file, cx)
                         || self
@@ -256,6 +259,13 @@ impl Editor {
                 .min_h_0()
                 .min_w_0()
                 .overflow_hidden()
+                .capture_action({
+                    let state = state.clone();
+                    move |_: &gpui_kit::component::input::Search, _, cx| {
+                        state.update(cx, |state, cx| state.open_search(true, cx));
+                        cx.stop_propagation();
+                    }
+                })
                 .child(
                     crate::gui::component::measured_element::MeasuredElement::new(
                         crate::component::code_editor::completion_dropdown(state, input, cx)

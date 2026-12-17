@@ -1,7 +1,7 @@
 use super::SettingsService;
 use crate::{
     data_context::DATA_CONTEXT,
-    domain::settings::{EDITOR_FONT_SIZE_RANGE, GeneralSettings},
+    domain::settings::{EDITOR_FONT_SIZE_RANGE, GeneralSettings, UI_FONT_SIZE_RANGE},
     infrastructure::INFRASTRUCTURE,
 };
 use anyhow::Result;
@@ -57,11 +57,15 @@ impl SettingsService {
         );
         anyhow::ensure!(
             EDITOR_FONT_SIZE_RANGE.contains(&value.appearance.editor_size),
-            "编辑器字号须在 9–36 之间"
+            "编辑器字号须在 {}–{} 之间",
+            EDITOR_FONT_SIZE_RANGE.start(),
+            EDITOR_FONT_SIZE_RANGE.end(),
         );
         anyhow::ensure!(
-            (10..=24).contains(&value.appearance.ui_size),
-            "窗口字号须在 10–24 之间"
+            UI_FONT_SIZE_RANGE.contains(&value.appearance.ui_size),
+            "窗口字号须在 {}–{} 之间",
+            UI_FONT_SIZE_RANGE.start(),
+            UI_FONT_SIZE_RANGE.end(),
         );
         INFRASTRUCTURE.proxy.validate(&value.lsp_proxy)?;
         if let Some(id) = &value.appearance.selected_theme {
