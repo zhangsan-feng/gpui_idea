@@ -46,7 +46,12 @@ async fn run_app() -> anyhow::Result<()> {
         return Err(error);
     }
     let _workspace_lock = match application::lifecycle::prepare_startup().await {
-        Ok(lock) => lock,
+        Ok(application::lifecycle::StartupAction::OpenWindow(lock)) => lock,
+        Ok(application::lifecycle::StartupAction::Exit) => {
+            tracing::info!("single file opened in existing main window; exiting");
+            application::lifecycle::shutdown().await;
+            return Ok(());
+        }
         Err(error) => {
             tracing::error!(error = %error, "application startup failed");
             return Err(error);

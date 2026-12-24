@@ -25,6 +25,7 @@ pub(in crate::gui) struct State {
     >,
     pub(in crate::gui) window_diagnostics_task: Option<Task<()>>,
     pub(in crate::gui) window_bounds_subscription: Option<Subscription>,
+    pub(in crate::gui) external_file_task: Option<Task<()>>,
 }
 
 pub(crate) struct WindowBar {
@@ -53,6 +54,7 @@ pub(in crate::gui) fn init_component_data(
         window_diagnostics: Default::default(),
         window_diagnostics_task: None,
         window_bounds_subscription: None,
+        external_file_task: None,
     }
 }
 

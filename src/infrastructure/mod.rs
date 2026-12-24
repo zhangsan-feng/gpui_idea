@@ -17,6 +17,7 @@ mod system_integration;
 mod timer;
 pub(crate) use crate::event_bus::timer_event::TimerRegistration;
 mod terminal;
+mod window_ipc;
 // File-management capabilities are exposed through INFRASTRUCTURE.filesystem.
 #[allow(dead_code)]
 mod filesystem;
@@ -38,6 +39,7 @@ pub(crate) struct InfrastructureContext {
     pub(crate) history: history::HistoryStore,
     pub(crate) filesystem: filesystem::FileSystem,
     pub(crate) language_servers: language_server::LanguageServers,
+    pub(crate) window_ipc: window_ipc::WindowIpc,
     runtime: OnceLock<runtime::AppRuntime>,
 }
 
@@ -54,6 +56,7 @@ impl InfrastructureContext {
             history: history::HistoryStore::new(history::HistoryStore::default_path()),
             filesystem: filesystem::FileSystem::new(),
             language_servers: language_server::LanguageServers::new(),
+            window_ipc: window_ipc::WindowIpc::new(),
             runtime: OnceLock::new(),
         }
     }

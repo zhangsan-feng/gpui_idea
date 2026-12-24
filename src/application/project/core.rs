@@ -10,10 +10,14 @@ mod run_sessions;
 
 use super::ProjectService;
 use crate::application::APPLICATION;
-use crate::domain::project::DirectoryDataContextSnapshot;
+use crate::domain::project::{DirectoryDataContextSnapshot, ProjectEntry};
 use crate::{data_context::DATA_CONTEXT, infrastructure::INFRASTRUCTURE};
 use anyhow::{Result, bail};
-use std::{path::PathBuf, time::Instant};
+use std::{
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+    time::Instant,
+};
 
 impl ProjectService {
     pub(super) async fn statistics_core(&self) -> Result<()> {
@@ -161,5 +165,105 @@ impl ProjectService {
             .set_directory(relative, snapshot);
         self.schedule_file_run_refresh();
         result.map(|_| ())
+    }
+
+    pub(super) async fn refresh_directories_core(&self, directories: Vec<PathBuf>) -> Result<()> {
+        let _refresh = APPLICATION.file_watch.lock_refresh().await;
+        let _permit = self.reads.acquire().await?;
+        let root = DATA_CONTEXT.project_root().to_owned();
+        let mut unique: Vec<_> = directories
+            .into_iter()
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .collect();
+        unique.sort_by(|left, right| {
+            left.components()
+                .count()
+                .cmp(&right.components().count())
+                .then_with(|| left.cmp(right))
+        });
+        let mut refreshed: HashMap<PathBuf, Vec<ProjectEntry>> = HashMap::new();
+        let mut missing: Vec<PathBuf> = Vec::new();
+        let mut updated = false;
+        let mut first_error = None;
+        for relative in unique {
+            if !relative.as_os_str().is_empty() {
+                if missing.iter().any(|prefix| relative.starts_with(prefix)) {
+                    continue;
+                }
+                if let Some(parent_entries) = relative
+                    .parent()
+                    .and_then(|parent| refreshed.get(parent))
+                {
+                    let exists = parent_entries.iter().any(|entry| {
+                        entry.relative_path == relative && entry.is_directory && !entry.is_link
+                    });
+                    if !exists {
+                        missing.push(relative);
+                        continue;
+                    }
+                }
+            }
+            let started = Instant::now();
+            let result = INFRASTRUCTURE
+                .filesystem
+                .list_directory(root.clone(), relative.clone())
+                .await;
+            let snapshot = match &result {
+                Ok(entries) => DirectoryDataContextSnapshot {
+                    entries: entries.clone().into(),
+                    error: None,
+                },
+                Err(error) => DirectoryDataContextSnapshot {
+                    entries: Vec::new().into(),
+                    error: Some(format!("{error:#}")),
+                },
+            };
+            tracing::info!(
+                directory = %relative.display(),
+                entries = snapshot.entries.len(),
+                elapsed_ms = started.elapsed().as_millis(),
+                success = result.is_ok(),
+                "project directory refreshed"
+            );
+            match result {
+                Ok(entries) => {
+                    updated |= DATA_CONTEXT
+                        .project
+                        .file_tree
+                        .prune_missing_children_silent(&relative, &entries);
+                    updated |= DATA_CONTEXT
+                        .project
+                        .file_tree
+                        .set_directory_silent(relative.clone(), snapshot);
+                    refreshed.insert(relative, entries);
+                }
+                Err(error) => {
+                    tracing::error!(
+                        root = %root.display(),
+                        directory = %relative.display(),
+                        error = %format!("{error:#}"),
+                        "project directory refresh failed"
+                    );
+                    updated |= DATA_CONTEXT
+                        .project
+                        .file_tree
+                        .set_directory_silent(relative, snapshot);
+                    if first_error.is_none() {
+                        first_error = Some(error);
+                    }
+                }
+            }
+        }
+        if updated {
+            DATA_CONTEXT.notify_gui_refresh(&[
+                crate::event_bus::refresh_gui::GuiComponent::FileTree,
+            ]);
+        }
+        self.schedule_file_run_refresh();
+        match first_error {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
     }
 }

@@ -5,7 +5,11 @@ use crate::{
     infrastructure::INFRASTRUCTURE,
 };
 use anyhow::{Context as _, Result};
-use std::fs::File;
+
+pub enum StartupAction {
+    OpenWindow(Option<std::fs::File>),
+    Exit,
+}
 
 pub(super) fn initialize() -> Result<()> {
     INFRASTRUCTURE.initialize()?;
@@ -14,7 +18,7 @@ pub(super) fn initialize() -> Result<()> {
     Ok(())
 }
 
-pub(super) async fn prepare_startup() -> Result<Option<File>> {
+pub(super) async fn prepare_startup() -> Result<StartupAction> {
     APPLICATION.settings.load().await?;
     let mut arguments = std::env::args_os().skip(1).collect::<Vec<_>>().into_iter();
     let mut requested = None;
@@ -34,6 +38,20 @@ pub(super) async fn prepare_startup() -> Result<Option<File>> {
         }
     }
     if let Some(path) = requested_file {
+        match INFRASTRUCTURE
+            .window_ipc
+            .forward_single_file_or_listen(path.clone())
+            .await
+        {
+            Ok(true) => {
+                tracing::info!(file = %path.display(), "single file forwarded to existing main window");
+                return Ok(StartupAction::Exit);
+            }
+            Ok(false) => {}
+            Err(error) => {
+                tracing::warn!(error = %format!("{error:#}"), "window IPC unavailable; opening standalone file window");
+            }
+        }
         let notice = match APPLICATION.history.load().await {
             Ok(()) => None,
             Err(error) => {
@@ -48,7 +66,7 @@ pub(super) async fn prepare_startup() -> Result<Option<File>> {
             notice,
             initial_file: Some(path),
         })?;
-        return Ok(None);
+        return Ok(StartupAction::OpenWindow(None));
     }
     let restored = if let Some(root) = &requested {
         APPLICATION.history.restore_project(root.clone()).await
@@ -117,7 +135,10 @@ pub(super) async fn prepare_startup() -> Result<Option<File>> {
     })?;
     if !DATA_CONTEXT.has_project() {
         tracing::info!("empty workspace initialized; project services not started");
-        return Ok(None);
+        if let Err(error) = INFRASTRUCTURE.window_ipc.start(None).await {
+            tracing::warn!(error = %format!("{error:#}"), "window IPC startup failed");
+        }
+        return Ok(StartupAction::OpenWindow(None));
     }
     if let Err(error) = APPLICATION.project.initialize_run_configuration().await {
         tracing::warn!(error = %format!("{error:#}"), "initial project run configuration unavailable");
@@ -131,5 +152,8 @@ pub(super) async fn prepare_startup() -> Result<Option<File>> {
     }
     tracing::info!(root = %root.display(), "shared workspace state initialized");
     APPLICATION.file_watch.start().await?;
-    Ok(workspace_lock)
+    if let Err(error) = INFRASTRUCTURE.window_ipc.start(Some(root)).await {
+        tracing::warn!(error = %format!("{error:#}"), "window IPC startup failed");
+    }
+    Ok(StartupAction::OpenWindow(workspace_lock))
 }

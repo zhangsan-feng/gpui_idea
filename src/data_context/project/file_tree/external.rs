@@ -1,5 +1,5 @@
 use super::FileTreeContext;
-use crate::domain::project::DirectoryDataContextSnapshot;
+use crate::domain::project::{DirectoryDataContextSnapshot, ProjectEntry};
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -81,5 +81,13 @@ impl FileTreeContext {
         snapshot: DirectoryDataContextSnapshot,
     ) -> bool {
         self.replace_silent(path, snapshot)
+    }
+
+    pub(crate) fn prune_missing_children_silent(
+        &self,
+        parent: &Path,
+        entries: &[ProjectEntry],
+    ) -> bool {
+        self.prune_missing_children_silent_core(parent, entries)
     }
 }

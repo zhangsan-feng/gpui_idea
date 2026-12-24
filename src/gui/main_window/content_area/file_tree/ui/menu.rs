@@ -103,6 +103,16 @@ pub(super) fn project_menu(
     ))
     .separator()
     .item(menu_item(
+        "刷新",
+        IconName::RefreshCw,
+        "",
+        FileTreeMenuAction::Refresh,
+        enabled && !is_link,
+        &view,
+        &path,
+        is_directory,
+    ))
+    .item(menu_item(
         "打开终端",
         IconName::Terminal,
         "",

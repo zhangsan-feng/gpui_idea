@@ -44,6 +44,9 @@ impl FileTree {
                     crate::gui::main_window::content_area::bottom_panel::Event::RunFile(path),
                 ));
             }
+            FileTreeMenuAction::Refresh => {
+                self.refresh_directory(directory, cx);
+            }
             FileTreeMenuAction::NewFile
             | FileTreeMenuAction::NewDirectory
             | FileTreeMenuAction::Rename => {

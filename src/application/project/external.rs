@@ -127,6 +127,11 @@ impl ProjectService {
         self.load_core(relative).await
     }
 
+    pub async fn refresh_directories(&self, directories: Vec<PathBuf>) -> Result<()> {
+        crate::data_context::DATA_CONTEXT.require_project_root()?;
+        self.refresh_directories_core(directories).await
+    }
+
     pub(crate) fn file_tree_source(&self, path: &Path) -> Option<FileTreeSource> {
         FileTreeSource::PACKAGES
             .into_iter()

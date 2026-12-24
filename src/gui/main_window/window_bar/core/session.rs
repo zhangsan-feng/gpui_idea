@@ -146,6 +146,7 @@ impl WindowBar {
         cx: &mut Context<WindowBar>,
     ) {
         self.state.window_view = Self::window_view_state(window);
+        crate::application::lifecycle::set_accepting_external_files(false);
         APPLICATION.documents.pause_autosave();
         self.state.closing = true;
         self.state.persistence_timer.take();
@@ -156,6 +157,7 @@ impl WindowBar {
 
         let history = &APPLICATION.history;
         cx.spawn_in(window, async move |this, cx| {
+            crate::application::lifecycle::stop_external_file_server().await;
             let result = if let Some(session) = session {
                 run_application(async move { history.save_session(session).await }).await
             } else {

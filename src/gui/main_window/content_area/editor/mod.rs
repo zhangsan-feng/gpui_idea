@@ -191,6 +191,7 @@ pub(crate) enum Event {
     Navigate(bool),
     OpenContentMatch(crate::domain::project::ContentMatch),
     OpenDroppedFiles(gpui_kit::ExternalPaths),
+    OpenExternalFile(PathBuf),
     Restore,
     RemapFiles(std::path::PathBuf, std::path::PathBuf),
     RemoveFiles(Vec<PathBuf>),
@@ -271,6 +272,9 @@ impl Editor {
                 }
                 Event::OpenDroppedFiles(value) => {
                     self.open_dropped_files(&value, window, cx);
+                }
+                Event::OpenExternalFile(path) => {
+                    self.open_external_file(path, window, cx);
                 }
                 Event::Restore => {
                     self.restore(window, cx);

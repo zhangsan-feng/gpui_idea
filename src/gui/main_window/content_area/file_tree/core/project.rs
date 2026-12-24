@@ -47,12 +47,89 @@ impl FileTree {
     }
 
     pub(in crate::gui) fn refresh_project(&mut self, cx: &mut Context<FileTree>) {
-        let paths: Vec<_> = self.state.expanded_directories.iter().cloned().collect();
-        self.load_directory(PathBuf::new(), cx);
-        for path in paths {
-            self.load_directory(path, cx);
-        }
+        let mut paths: Vec<_> = self.state.expanded_directories.iter().cloned().collect();
+        paths.push(PathBuf::new());
+        self.refresh_directories(paths, cx);
         self.refresh_libraries(cx);
+    }
+
+    pub(in crate::gui) fn refresh_directory(
+        &mut self,
+        directory: PathBuf,
+        cx: &mut Context<FileTree>,
+    ) {
+        if !DATA_CONTEXT.has_project() {
+            return;
+        }
+        if directory.as_os_str().is_empty() {
+            self.refresh_project(cx);
+            return;
+        }
+        let mut paths: Vec<_> = self
+            .state
+            .expanded_directories
+            .iter()
+            .filter(|path| path.starts_with(&directory))
+            .cloned()
+            .collect();
+        if let Some(parent) = directory.parent() {
+            paths.push(parent.to_owned());
+        }
+        paths.push(directory);
+        self.refresh_directories(paths, cx);
+    }
+
+    fn refresh_directories(&mut self, directories: Vec<PathBuf>, cx: &mut Context<FileTree>) {
+        if !DATA_CONTEXT.has_project() {
+            return;
+        }
+        let mut requested = Vec::new();
+        for path in directories {
+            if self.state.loading_directories.insert(path.clone()) {
+                requested.push(path);
+            }
+        }
+        if requested.is_empty() {
+            return;
+        }
+        tracing::info!(
+            count = requested.len(),
+            "project directories refresh requested"
+        );
+        self.rebuild_tree();
+        crate::event_bus::EVENT_BUS.refresh_gui.notify(&[
+            crate::event_bus::refresh_gui::GuiComponent::FileTree,
+            crate::event_bus::refresh_gui::GuiComponent::Editor,
+            crate::event_bus::refresh_gui::GuiComponent::BottomSidebar,
+            crate::event_bus::refresh_gui::GuiComponent::WindowBar,
+        ]);
+        let completed = requested.clone();
+        cx.spawn(async move |this, cx| {
+            let result = run_application(async move {
+                APPLICATION.project.refresh_directories(requested).await
+            })
+            .await;
+            let _ = this.update(cx, |this, _cx| {
+                for path in completed {
+                    this.state.loading_directories.remove(&path);
+                }
+                if let Err(error) = result {
+                    this.send(crate::event_bus::gui_event::GuiEvent::BottomSidebar(
+                        crate::gui::main_window::bottom_sidebar::Event::Notice(Some(format!(
+                            "目录读取失败：{error:#}"
+                        ))),
+                    ));
+                }
+                this.rebuild_tree();
+                crate::event_bus::EVENT_BUS.refresh_gui.notify(&[
+                    crate::event_bus::refresh_gui::GuiComponent::FileTree,
+                    crate::event_bus::refresh_gui::GuiComponent::Editor,
+                    crate::event_bus::refresh_gui::GuiComponent::BottomSidebar,
+                    crate::event_bus::refresh_gui::GuiComponent::WindowBar,
+                ]);
+            });
+        })
+        .detach();
     }
 
     pub(in crate::gui) fn load_directory(&mut self, path: PathBuf, cx: &mut Context<FileTree>) {
@@ -103,6 +180,24 @@ impl FileTree {
     pub(in crate::gui) fn rebuild_tree(&mut self) {
         let (revision, snapshots) = DATA_CONTEXT.project.file_tree.snapshots();
         if !self.state.file_operation_running {
+            self.state.expanded_directories.retain(|path| {
+                path.as_os_str().is_empty()
+                    || !path
+                        .ancestors()
+                        .take_while(|ancestor| !ancestor.as_os_str().is_empty())
+                        .any(|ancestor| {
+                            snapshots
+                                .get(ancestor.parent().unwrap_or(Path::new("")))
+                                .is_some_and(|snapshot| {
+                                    snapshot.error.is_none()
+                                        && !snapshot.entries.iter().any(|entry| {
+                                            entry.relative_path == ancestor
+                                                && entry.is_directory
+                                                && !entry.is_link
+                                        })
+                                })
+                        })
+            });
             self.state.project_selection.retain(|path| {
                 !snapshots
                     .get(path.parent().unwrap_or(Path::new("")))

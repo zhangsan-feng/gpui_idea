@@ -52,6 +52,7 @@ impl WindowBar {
         }
         self.state.close_prompt_open = true;
         self.state.persistence_timer.take();
+        crate::application::lifecycle::set_accepting_external_files(false);
         let view = cx.entity().downgrade();
         let message = format!(
             "有 {} 个文件尚未保存。保存全部后关闭，或明确放弃这些编辑。",
@@ -70,6 +71,7 @@ impl WindowBar {
                     if let Some(view) = dismiss.upgrade() {
                         view.update(cx, |this, cx| {
                             this.state.close_prompt_open = false;
+                            crate::application::lifecycle::set_accepting_external_files(true);
                             this.resume_autosave(cx);
                             crate::event_bus::EVENT_BUS.refresh_gui.notify(&[
                                 crate::event_bus::refresh_gui::GuiComponent::Editor,
@@ -88,6 +90,9 @@ impl WindowBar {
                                 if let Some(view) = cancel.upgrade() {
                                     view.update(cx, |this, cx| {
                                         this.state.close_prompt_open = false;
+                                        crate::application::lifecycle::set_accepting_external_files(
+                                            true,
+                                        );
                                         this.resume_autosave(cx);
                                         crate::event_bus::EVENT_BUS.refresh_gui.notify(&[
                                             crate::event_bus::refresh_gui::GuiComponent::Editor,
@@ -158,6 +163,7 @@ impl WindowBar {
                         this.close_with_session(window, cx);
                     }
                     Ok(()) => {
+                        crate::application::lifecycle::set_accepting_external_files(true);
                         this.send(crate::event_bus::gui_event::GuiEvent::BottomSidebar(
                             crate::gui::main_window::bottom_sidebar::Event::Notice(Some(
                                 "保存过程中内容发生变化，窗口保持打开".into(),
@@ -166,6 +172,7 @@ impl WindowBar {
                         this.resume_autosave(cx);
                     }
                     Err(error) => {
+                        crate::application::lifecycle::set_accepting_external_files(true);
                         this.send(crate::event_bus::gui_event::GuiEvent::BottomSidebar(
                             crate::gui::main_window::bottom_sidebar::Event::Notice(Some(format!(
                                 "保存失败，窗口保持打开：{error:#}"

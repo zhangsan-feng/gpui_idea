@@ -1,6 +1,9 @@
 use super::core;
+pub use super::core::StartupAction;
 use crate::infrastructure::INFRASTRUCTURE;
 use anyhow::Result;
+use std::path::PathBuf;
+use tokio::sync::mpsc;
 
 pub fn initialize() -> Result<()> {
     core::initialize()?;
@@ -8,8 +11,30 @@ pub fn initialize() -> Result<()> {
     Ok(())
 }
 
-pub async fn prepare_startup() -> Result<Option<std::fs::File>> {
+pub async fn prepare_startup() -> Result<StartupAction> {
     run_application(core::prepare_startup()).await
+}
+
+pub(crate) async fn mark_window_active() -> Result<()> {
+    run_application(async { INFRASTRUCTURE.window_ipc.mark_active().await }).await
+}
+
+pub(crate) fn set_accepting_external_files(accepting: bool) {
+    INFRASTRUCTURE
+        .window_ipc
+        .set_accepting_requests(accepting);
+}
+
+pub(crate) fn take_external_file_receiver() -> Option<mpsc::UnboundedReceiver<PathBuf>> {
+    INFRASTRUCTURE.window_ipc.take_file_receiver()
+}
+
+pub(crate) async fn stop_external_file_server() {
+    let _ = run_application(async {
+        INFRASTRUCTURE.window_ipc.shutdown().await;
+        Ok(())
+    })
+    .await;
 }
 
 pub(crate) async fn start_language_server() -> Result<()> {
@@ -17,6 +42,7 @@ pub(crate) async fn start_language_server() -> Result<()> {
 }
 
 pub async fn shutdown() {
+    INFRASTRUCTURE.window_ipc.shutdown().await;
     if let Err(error) = crate::application::APPLICATION
         .settings
         .flush_editor_font_size()
